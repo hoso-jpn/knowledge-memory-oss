@@ -11,6 +11,12 @@ km-inbox reject --id proposal-ID --actor human --reason 'duplicate' --vault /out
 km-inbox approve --id proposal-ID --actor human --reason 'checked exact source' --vault /outside/vault --db /outside/review.sqlite3
 ```
 
+A refused command exits with status 2 and writes `{"error": "..."}` to stderr. The message
+names the reason (for example `proposal is unavailable for this vault` or
+`inbox changed; generate and review a new proposal`). File, JSON and encoding errors are
+reported by kind only, and model failures by a fixed message, so inbox, proposal and model
+text are never echoed in an error.
+
 The default extractive-v1 adapter is a deterministic offline baseline, **not an LLM**. It
 preserves the inbox as one source-report candidate and makes no semantic claims. The adapter
 interface also supports an OpenAI-compatible local model:
