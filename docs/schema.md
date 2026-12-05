@@ -58,6 +58,7 @@ YAML frontmatterとMarkdown本文。8必須項目は取り込み側で生成し�
 
 `related_ids`と`supersedes`は同じvault・scopeに存在する別IDだけを指定する。
 `supersedes`で指す旧記録はsuperseded状態にする。新記録と旧記録を同じ変更で更新する。
+状態の変更は `km promote`（candidate→active）、`km retract`（active/candidate→retracted）、`km supersede --id 旧 --by 新`（旧をsupersededにし、新の`supersedes`へ追記）で行える。いずれも人が明示的に実行し、該当するfrontmatterの行（`status`、`updated`、`supersedes`）だけを書き換える。値の後ろに付けたYAMLコメントはその行ごと置き換わる。手で編集してもよい。
 出典refの外部存在確認やIDリンクとしての解決は現段階で行わない。sourceのrefは任意パス取得の命令ではない。
 
 ```yaml

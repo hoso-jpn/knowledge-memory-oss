@@ -173,11 +173,19 @@ km search   --db state/personal.sqlite3 --scope personal 清書
 
 ### 4. 記録の状態を変える
 
-現状、状態の変更は **ファイルの `status` を直接書き換えて** 行います（変更後は `km index`）。
+状態は人がコマンドで明示的に変えます（自動では変わりません）。
 
-- 候補を採用する: `status: candidate` → `status: active`（出典が必要）
-- 撤回する: `status: retracted`
-- 置き換える: 古い記録を `status: superseded` にし、新しい記録の `supersedes` に古い記録の `id` を書く
+```bash
+km promote   --vault my-vault --id note-draft             # 候補 → 採用済み（出典が必要）
+km retract   --vault my-vault --id note-wrong             # 採用済み・候補 → 撤回
+km supersede --vault my-vault --id note-old --by note-new # 古い記録を置き換え済みにし、新しい記録の supersedes に追記
+km index     --vault my-vault --db state/personal.sqlite3 # 変更後は索引を作り直す
+```
+
+- 書き換えるのはヘッダーの `status`・`updated`（置き換えでは `supersedes` も）の行だけで、本文や他の項目はそのまま残ります
+- `--dry-run` を付けると、ファイルを変えずに差分だけを表示します
+- 書き込む前にvault全体を検査し、問題があれば何も書きません
+- ファイルを直接編集して変えることもできます
 
 ---
 
@@ -283,6 +291,7 @@ km-inbox approve --vault my-vault --db state/review.sqlite3 --id <提案ID> \
 | --- | --- |
 | `km validate` | vaultの書式チェック |
 | `km index` | 検索索引を作る |
+| `km promote` / `km retract` / `km supersede` | 記録の状態を変える（採用・撤回・置き換え） |
 | `km search` / `km get` | 検索 / 1件取得 |
 | `km context` | 目的に沿ったコンテキストを文字数上限つきで作る（`--query` で記録を選ぶ検索語を指定） |
 | `km-mcp` | MCPサーバー |
