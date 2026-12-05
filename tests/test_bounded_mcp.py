@@ -85,6 +85,21 @@ class BoundedTests(unittest.TestCase):
         self.assertTrue(tools.response_limit.fits(context))
         self.assertIn('proj-harvest', context['records'])
 
+    def test_context_tools_accept_a_separate_query(self):
+        goal = '線形モデルの採否を確認したい'
+        plain = MemoryTools(self.vault, self.db, 'demo')
+        self.assertEqual(plain.call('build_context', {'goal': goal})['selected'], [])
+        found = plain.call('build_context', {'goal': goal, 'query': '線形'})
+        self.assertIn('decision-model', found['selected'])
+        larger = BoundedMemoryTools(self.vault, self.db, 'demo', max_chars=12000, max_bytes=24000)
+        bounded = larger.call('build_context_bounded', {'goal': goal, 'query': '線形'})
+        self.assertTrue(larger.response_limit.fits(bounded))
+        self.assertIn('decision-model', bounded['selected'])
+        for bad in ({'goal': goal, 'query': ''}, {'goal': goal, 'query': 'x' * 513},
+                    {'goal': goal, 'query': 3}):
+            with self.assertRaises(MemoryError):
+                plain.call('build_context', bad)
+
     def test_fixed_scope_and_states_and_cursor_validation(self):
         for identifier in ('note-candidate', 'note-withdrawn', 'note-other'):
             with self.assertRaises(MemoryError):

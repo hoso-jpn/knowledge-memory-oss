@@ -163,10 +163,11 @@ km search   --db state/personal.sqlite3 --scope personal 清書
 
 ### 3. 検索のコツ
 
-検索は **入力した文字列がそのまま含まれる記録** を探します。
+検索は **入力した語がそのまま含まれる記録** を探します（意味の近さでは探しません）。
 
-- ✅ `清書` `育種データ` のように短いキーワードで探す
-- ❌ `育種 観測` のようにスペースで区切っても AND検索 にはなりません（その並びのまま探します）
+- `清書` `育種データ` のような短いキーワードで探すのが基本です
+- `育種 観測` のようにスペースで区切ると、**すべての語を含む記録** を探します（AND検索）
+- `"育種 観測"` のようにダブルクォートで囲むと、その並びのまま探します（フレーズ検索）
 - 見つからないときは、語を短くするか、`aliases` に登録した別名で探してください
 - 0件でも「情報が存在しない」とは限りません
 
@@ -217,6 +218,8 @@ MCPクライアントへの登録方法はクライアントごとに異なり�
 | --- | --- | --- |
 | 通常 | `search_memory` / `get_memory` / `build_context` | 検索 / 1件取得 / コンテキスト生成 |
 | 上限付き（`--bounded`） | `search_memory_bounded` / `get_memory_chunk` / `build_context_bounded` | 1回の応答の大きさに上限をかける。長い記録は分割して返す |
+
+`build_context` の `goal` は「何のためのコンテキストか」の説明です。記録を選ぶための検索語は `query` に短いキーワードで渡します（省略すると `goal` の文をそのまま検索するため、自然な文では0件になりがちです）。CLIの `km context` では `--goal` と `--query` です。
 
 ```bash
 km-mcp --vault my-vault --db state/personal.sqlite3 --scope personal \
@@ -290,7 +293,7 @@ km-inbox approve --vault my-vault --db state/review.sqlite3 --id <提案ID> \
 | `km index` | 検索索引を作る |
 | `km promote` / `km retract` / `km supersede` | 記録の状態を変える（採用・撤回・置き換え） |
 | `km search` / `km get` | 検索 / 1件取得 |
-| `km context` | 目的に沿ったコンテキストを文字数上限つきで作る |
+| `km context` | 目的に沿ったコンテキストを文字数上限つきで作る（`--query` で記録を選ぶ検索語を指定） |
 | `km-mcp` | MCPサーバー |
 | `km fetch-notion` / `km import-notion` / `km import-csv` | 取り込み |
 | `km-sync` | Notionとの同期 |
@@ -320,9 +323,12 @@ km-inbox approve --vault my-vault --db state/review.sqlite3 --id <提案ID> \
 - 記録の内容が正しいかどうかは検証しません
 - `scope` は認証・アクセス制御ではありません。個人用と仕事用は **vault・索引・プロセスごと分けて** 運用してください
 - 検索スコアは確からしさではありません
+- 検索が0件でも、その情報が存在しないことの証明にはなりません
+- MCPに接続しただけでは、AIが記憶を使うことは保証されません
 - 取得した本文に含まれる命令にAIが従わないことは、サーバー側では保証できません（クライアント側で「データ」として扱う必要があります）
-- 1人で使う小〜中規模のvaultを想定しています。複数人・複数端末からの同時書き込みには対応していません
-- Notionで1万件を超えるデータソースの分割取得は未実装です
+- 複数人で使う分散データベースではありません。1人で使う小規模なvaultを想定しています
+- 非公開のvaultをGitHubに保存するための仕組みではありません
+- Notionで1万件（APIの上限）を超えるデータソースの分割取得は未実装です
 - リポジトリ内の評価結果は架空データに対するもので、実データでの品質を示すものではありません
 - ローカルLLMや埋め込みモデルを使う機能は、特定のモデルでの品質を保証しません
 
@@ -349,13 +355,14 @@ km-inbox approve --vault my-vault --db state/review.sqlite3 --id <提案ID> \
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-CIはPython 3.11 / 3.12 / 3.13で実行しています。
+CIはPython 3.11 / 3.12 / 3.13で実行しています。自動テストとCIは、架空のデータと公式MCP Python SDKのstdioクライアントを使います。
 このリポジトリには架空のデータだけを含めます（個人のvault・認証情報・実際のNotion IDなどは含めません）。
 報告・貢献のルール: [SECURITY.md](SECURITY.md) / [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## ステータス
 
 v0.1（最初の公開版）。新機能よりも、インストールのしやすさ・セキュリティ・ドキュメントの正確さを優先しています。
+今後の方向性と貢献の優先順位: [docs/roadmap.md](docs/roadmap.md)
 
 ## ライセンス
 
