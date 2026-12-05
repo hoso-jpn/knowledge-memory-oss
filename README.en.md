@@ -77,7 +77,7 @@ The SQLite index can be rebuilt from the vault at any time.
 ## What it does
 
 - YAML frontmatter validation (`km validate`)
-- SQLite FTS5 trigram search, plus literal search for terms shorter than 3 characters (`km search`)
+- SQLite FTS5 trigram search, plus literal search for terms shorter than 3 characters; space-separated terms must all match and a double-quoted query is one phrase (`km search`)
 - state- and scope-aware search, stale-index detection
 - source-grounded record retrieval (`km get`)
 - task context generation (`km context`; `--goal` states the purpose, `--query` gives the search words that select records)

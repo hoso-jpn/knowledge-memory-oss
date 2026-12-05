@@ -52,6 +52,30 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(search_notes(self.db, '育種 OR separate', "personal"), [])
         self.assertEqual(search_notes(self.db, '" OR "', "personal"), [])
 
+    def test_space_separated_terms_must_all_match(self):
+        self.write("other", "遺伝子型だけを扱う記録。")
+        build_index(self.vault, self.db)
+        ids = lambda query: [r["id"] for r in search_notes(self.db, query, "personal")]
+        self.assertEqual(ids("遺伝子型 育種"), ["current"])   # order does not matter
+        self.assertEqual(ids("観測する 遺伝子型"), ["current"])
+        self.assertEqual(ids("育種 観測"), ["current"])        # two short terms
+        self.assertEqual(ids("遺伝子型 存在しない語"), [])
+        self.assertEqual(set(ids("遺伝子型")), {"current", "other"})
+        self.assertEqual(ids("遺伝子型 遺伝子型"), ids("遺伝子型"))
+
+    def test_quoted_query_is_one_phrase(self):
+        self.assertEqual(search_notes(self.db, '"elastic net"', "personal")[0]["id"], "current")
+        self.assertEqual(search_notes(self.db, '"net elastic"', "personal"), [])
+        self.assertEqual([r["id"] for r in search_notes(self.db, "net elastic", "personal")], ["current"])
+        with self.assertRaisesRegex(MemoryError, "empty after normalization"):
+            search_notes(self.db, '"  "', "personal")
+
+    def test_multi_term_search_keeps_state_and_scope_filters(self):
+        self.assertEqual([r["id"] for r in search_notes(self.db, "育種 記録", "personal")], [])
+        self.assertEqual({r["id"] for r in search_notes(self.db, "育種 記録", "personal",
+                                                        include_history=True)}, {"withdrawn"})
+        self.assertEqual(search_notes(self.db, "育種 別スコープ", "personal"), [])
+
     def test_control_characters_do_not_truncate_the_index(self):
         self.write("nul", "育種の前半\x00表現型の後半")
         build_index(self.vault, self.db)
