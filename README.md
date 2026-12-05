@@ -1,274 +1,353 @@
 # knowledge-memory
 
-**English** | [日本語](README.ja.md)
+**日本語** | [English](README.en.md)
 
-> **Local-first, source-grounded memory infrastructure for AI agents.**
+> **AIエージェントに「出典つきの長期記憶」を渡す、ローカル完結の知識ベース**
 
-knowledge-memory gives AI agents a long-term memory without losing the **source, time,
-lifecycle state and correction history** of what it stores. Human approval is the boundary
-between proposed and accepted knowledge, and agents receive scope- and state-filtered search
-results and contexts over MCP, with explicit limits.
+自分のメモ（Markdownファイル）を検索可能にし、AIエージェントへMCP経由で渡します。
+渡すときには、**どこから来た情報か・いつの情報か・人が確認済みか** が必ず一緒に付きます。
 
-Markdown files are the source of truth. The SQLite search index can be rebuilt from them.
-The default search and MCP paths need no GPU and no external LLM API.
+- 原本はただのMarkdownファイル。検索用のSQLiteは何度でも作り直せます
+- 検索もMCPもローカルで完結。GPUも外部のLLM APIも不要です
+- AIが提案した内容は「候補」止まり。採用するかどうかは人が決めます
 
-## Why
+---
 
-In many "AI memory" and RAG setups, retrieved information tends to lose its context:
+## 目次
 
-- it is unclear when the information dates from
-- what it was based on is unclear
-- old and new decisions get mixed together
-- what an AI proposed gets mixed with what a person confirmed
-- once something is indexed, it is unclear when deletion or expiry takes effect
-- private and work sources are separated only by a logical filter
+1. [何が違うのか](#何が違うのか)
+2. [5分で試す](#5分で試す)
+3. [自分のメモで使う](#自分のメモで使う)
+4. [AIエージェントにつなぐ（MCP）](#aiエージェントにつなぐmcp)
+5. [Notionから取り込む](#notionから取り込む)
+6. [AIの提案をレビューする（Inbox）](#aiの提案をレビューするinbox)
+7. [コマンド一覧](#コマンド一覧)
+8. [できないこと・保証しないこと](#できないこと保証しないこと)
+9. [ドキュメント](#ドキュメント)
 
-knowledge-memory puts **provenance, lifecycle, bounded retrieval and human approval** at the
-center of the design, not only search accuracy.
+---
 
-| Aspect | Typical RAG / vector store | Second-brain note apps | knowledge-memory |
-| --- | --- | --- | --- |
-| Source of truth | Embedded chunks | Notes inside the app | Markdown files; the index can be rebuilt |
-| Source and time | Optional metadata | Optional | Active records require a source; edit, retrieval, event and verification times are separate fields |
-| AI writes | Often added directly | Written by people | AI proposals start as candidates; making a record active is an explicit human step |
-| Outdated or wrong records | Overwritten or deleted | Tidied up by hand | Kept as superseded / retracted and excluded from normal search |
-| Handing to an AI | Top-k results | Copy and paste | Filtered by scope and state, returned through MCP with result and context limits (whole-response limits in bounded mode) |
-| Semantic search | Central | Depends on the app | Default is literal search (FTS5 trigram); semantic search is an optional experiment |
+## 何が違うのか
 
-Beating general-purpose RAG on retrieval quality is not a goal. The difference is that an AI
-and a person can check where a retrieved record came from, when, and in what state.
+一般的な「AIメモリ」やRAGでは、取り出した情報について次のことが分からなくなりがちです。
 
-## Core principles
+- いつの情報なのか
+- 何を根拠にしているのか
+- 古い判断なのか、最新の判断なのか
+- AIが言ったことなのか、人が確認したことなのか
 
-- **Source-grounded** — active records carry at least one source reference; imported records carry their retrieval time
-- **Local-first** — the vault and the SQLite index live on the user's machine. Search, record retrieval and MCP do not connect to external services
-- **Rebuildable index** — the SQLite index is not the original; it can be rebuilt from the vault
-- **Human-in-the-loop** — AI-generated records start as candidates
-- **Explicit lifecycle** — candidate / active / superseded / retracted
-- **Bounded context** — search results and task contexts have explicit limits; bounded MCP mode also limits each whole response
-- **Fail closed** — a stale index or an incomplete fetch is not treated as success
-- **Boundary aware** — keep personal and work data in separate vaults, databases and processes, not only separate scopes
+knowledge-memoryは検索精度を競うのではなく、**この4点をAIと人が後から確かめられること** を目的にしています。
 
-## Architecture
+| 観点 | 一般的なRAG | knowledge-memory |
+| --- | --- | --- |
+| 原本 | ベクトル化されたチャンク | Markdownファイル（索引は再生成できる） |
+| 出典・日時 | 任意 | 採用済みの記録には出典が必須 |
+| AIによる追加 | そのまま入りがち | まず「候補」になり、人が承認して初めて採用 |
+| 古い・誤った記録 | 上書き・削除 | 「置き換え済み」「撤回」として残し、通常の検索からは外す |
+| AIへの渡し方 | 上位k件 | 範囲と状態で絞り、文字数の上限つきで渡す |
+| 検索方式 | 意味検索が中心 | 文字列一致（意味検索は任意の実験機能） |
+
+### 全体の流れ
 
 ```text
-Notion / CSV / inbox text
-          │
+ Notion / CSV / テキストメモ
+          │  取り込み（読み取りのみ）
           ▼
-   raw snapshot (outside the vault)
-          │
+ ┌───── Markdownの保管庫（vault） ─────┐
+ │  候補 ──人がレビュー──▶ 採用済み     │
+ │  採用済み ──▶ 置き換え済み / 撤回    │
+ └─────────────────────────────────────┘
+          │  km index（いつでも作り直せる）
           ▼
-┌──────── Markdown vault ────────┐
-│  candidate ──human review──► active
-│  active ──► superseded / retracted
-└────────────────────────────────┘
-          │  km index (rebuildable)
-          ▼
-    SQLite FTS5 index
+     SQLite検索索引
        │        │
        ▼        ▼
-      CLI   stdio MCP ──► AI agent
+     CLI     MCPサーバー ──▶ AIエージェント
 ```
 
-Candidates and active records live in the same vault and are told apart by `status`.
-When Notion is the original, the snapshot and the Markdown derived from it are kept apart.
-The SQLite index can be rebuilt from the vault at any time.
+### 用語
 
-## What it does
+| 用語 | 意味 |
+| --- | --- |
+| vault（保管庫） | Markdownファイルを置くフォルダ。これが原本 |
+| index（索引） | vaultから作る検索用SQLite。消しても作り直せる |
+| scope（範囲） | 記録のグループ名（例: `personal`, `work`）。検索は必ず1つのscopeに絞られる |
+| status（状態） | 記録の状態。下の4種類 |
 
-- YAML frontmatter validation (`km validate`)
-- SQLite FTS5 trigram search, plus literal search for terms shorter than 3 characters (`km search`)
-- state- and scope-aware search, stale-index detection
-- source-grounded record retrieval (`km get`)
-- task context generation (`km context`)
-- read-only stdio MCP server, with a bounded mode that enforces response limits (`km-mcp`)
-- read-only Notion fetch and import, CSV import (`km fetch-notion` / `km import-notion` / `km import-csv`)
-- explicit synchronization and availability state (`km-sync`)
-- candidate review workflow (`km-inbox`; non-LLM extraction by default, optionally a local model on loopback)
-- backup / restore / recovery check / measurement (`km-ops`)
-- question-set evaluation (`km evaluate`)
+| status | 意味 | 通常の検索に出るか |
+| --- | --- | --- |
+| `candidate` | 候補（未レビュー） | 出ない（オプションで表示可） |
+| `active` | 採用済み | 出る |
+| `superseded` | 新しい記録に置き換え済み | 出ない |
+| `retracted` | 撤回 | 出ない |
 
-Operator tools, for when you need them:
+> `active` は「通常の検索で使う」という意味で、「内容が正しい」という保証ではありません。
 
-- pre-deployment checks of profile boundaries (`km-profile`)
-- serialization of sync, index and MCP, with status and post-restore reconciliation (`python -m knowledge_memory.runtime`)
-- retention planning and explicit deletion of sync evidence (`km-retention`)
+---
 
-Experimental:
+## 5分で試す
 
-- hybrid search with character n-grams or an optional embedding model (`km-hybrid`, opt-in; default search stays literal)
-- an MCP entry point that enforces retrieval limits for evaluation (`km-eval-budget`)
-
-## Quick start
-
-Requires Python 3.11+ and SQLite FTS5 with the trigram tokenizer (SQLite 3.34 or later).
-Only the `pip install` step downloads packages. The commands below use
-only the synthetic data in this repository.
+**必要なもの:** Python 3.11以上、SQLite 3.34以上（FTS5のtrigramに対応したもの）
 
 ```bash
+# 1. インストール（ネットワークを使うのはここだけ）
 python -m venv .venv
 .venv/bin/python -m pip install -e '.[mcp]'
 
-.venv/bin/km validate --vault examples/vault
-.venv/bin/km index --vault examples/vault --db .state/demo.sqlite3
-.venv/bin/km search --db .state/demo.sqlite3 --scope demo 育種
-.venv/bin/km get --db .state/demo.sqlite3 --scope demo note-search-example
+# 2. 同梱のサンプルデータで試す
+.venv/bin/km validate --vault examples/vault                  # 書式チェック
+.venv/bin/km index    --vault examples/vault --db .state/demo.sqlite3   # 索引を作る
+.venv/bin/km search   --db .state/demo.sqlite3 --scope demo 育種       # 検索
+.venv/bin/km get      --db .state/demo.sqlite3 --scope demo note-search-example  # 1件取得
 ```
 
-The synthetic notes are written in Japanese; `育種` means "breeding".
-
-### Five-minute demo
-
-To run validate → index → search / get → context → MCP in one go (no external API, GPU or
-credential; everything happens in a temporary directory that is removed afterwards):
+検査 → 索引作成 → 検索 → コンテキスト生成 → MCP接続までを一度に試すデモもあります。
+一時フォルダで動き、終わると自動で削除されます。
 
 ```bash
 .venv/bin/python examples/demo.py
 ```
 
-See [docs/demo.md](docs/demo.md) for what each step shows and what it does not.
+詳しくは [docs/demo.md](docs/demo.md)（英語）。
 
-### Tests
+---
+
+## 自分のメモで使う
+
+### 1. メモを書く
+
+vaultフォルダの中に、YAMLのヘッダー（frontmatter）付きのMarkdownを置きます。
+最小限の例:
+
+```markdown
+---
+id: note-first
+title: 会議メモは当日中に清書する
+kind: note
+status: active
+scope: personal
+claim_kind: user_statement
+updated: 2026-12-05
+sources:
+  - ref: self:2026-12-05
+    locator: 自分の判断
+---
+会議メモはその日のうちに清書し、決定事項を先頭に書く。
+```
+
+| 項目 | 必須 | 書き方 |
+| --- | --- | --- |
+| `id` | ✓ | 英小文字で始まる一意な名前（`a-z 0-9 . _ -`） |
+| `title` | ✓ | タイトル |
+| `kind` | ✓ | `note` `source` `idea` `log` `moc` `decision` `project` `procedure` のどれか |
+| `status` | ✓ | `candidate` `active` `superseded` `retracted` のどれか |
+| `scope` | ✓ | グループ名（`id` と同じ文字種） |
+| `claim_kind` | ✓ | 誰の主張か: `user_statement`（自分の発言） `observation`（観察） `source_report`（資料の内容） `hypothesis`（仮説） `interpretation`（解釈） |
+| `updated` | ✓ | 更新日（`2026-12-05` など。日時の場合はタイムゾーン必須） |
+| `sources` | ✓ | 出典のリスト。各要素に `ref` と `locator` が必要。`active` なら1件以上必須 |
+| `aliases`, `domain`, `related_ids`, `supersedes`, `verified_at`, `event_at` | | 任意 |
+
+全項目の仕様は [docs/schema.md](docs/schema.md)。
+
+### 2. 索引を作って検索する
+
+```bash
+km validate --vault my-vault
+km index    --vault my-vault --db state/personal.sqlite3
+km search   --db state/personal.sqlite3 --scope personal 清書
+```
+
+- **索引（`--db`）はvaultの外に置いてください**（中に置くとエラーになります）
+- **メモを編集したら `km index` をやり直してください。** 索引が古いまま検索すると、
+  誤った結果を返す代わりにエラーで止まります（意図した動作です）
+
+### 3. 検索のコツ
+
+検索は **入力した文字列がそのまま含まれる記録** を探します。
+
+- ✅ `清書` `育種データ` のように短いキーワードで探す
+- ❌ `育種 観測` のようにスペースで区切っても AND検索 にはなりません（その並びのまま探します）
+- 見つからないときは、語を短くするか、`aliases` に登録した別名で探してください
+- 0件でも「情報が存在しない」とは限りません
+
+### 4. 記録の状態を変える
+
+現状、状態の変更は **ファイルの `status` を直接書き換えて** 行います（変更後は `km index`）。
+
+- 候補を採用する: `status: candidate` → `status: active`（出典が必要）
+- 撤回する: `status: retracted`
+- 置き換える: 古い記録を `status: superseded` にし、新しい記録の `supersedes` に古い記録の `id` を書く
+
+---
+
+## AIエージェントにつなぐ（MCP）
+
+標準入出力（stdio）で動くMCPサーバー `km-mcp` が付属しています。**読み取り専用** です。
+
+```bash
+km-mcp --vault my-vault --db state/personal.sqlite3 --scope personal
+```
+
+MCPクライアントへの登録方法はクライアントごとに異なります。多くのクライアントでは次のような設定になります（パスは絶対パスで）:
+
+```json
+{
+  "mcpServers": {
+    "knowledge-memory": {
+      "command": "/path/to/.venv/bin/km-mcp",
+      "args": ["--vault", "/path/to/my-vault",
+               "--db", "/path/to/state/personal.sqlite3",
+               "--scope", "personal"]
+    }
+  }
+}
+```
+
+### 提供するツール
+
+| モード | ツール | 内容 |
+| --- | --- | --- |
+| 通常 | `search_memory` / `get_memory` / `build_context` | 検索 / 1件取得 / コンテキスト生成 |
+| 上限付き（`--bounded`） | `search_memory_bounded` / `get_memory_chunk` / `build_context_bounded` | 1回の応答の大きさに上限をかける。長い記録は分割して返す |
+
+```bash
+km-mcp --vault my-vault --db state/personal.sqlite3 --scope personal \
+  --bounded --response-max-chars 12000 --response-max-bytes 24000
+```
+
+### 安全のための設計
+
+- vault・索引・scopeはサーバー起動時に固定され、AIがツールの引数で変えることはできません
+- 候補（`candidate`）は起動時に `--include-candidates` を付けた場合だけ見えます
+- ファイルの任意読み取りやシェル実行はできません
+
+### 注意
+
+MCPにつながっても、AIが自分から検索してくれるとは限りません。
+「接続できたか」と「実際にAIが検索 → 取得 → 出典付きで回答するか」は別々に確認してください。
+手順: [docs/mcp.md](docs/mcp.md) / [導入後の受け入れ確認](docs/knowledge-acceptance.md)
+
+---
+
+## Notionから取り込む
+
+Notionへは**一切書き込みません**（読み取りAPIのみ使用）。取り込んだ記録はすべて「候補」になります。
+
+```text
+Notion
+  ↓ km fetch-notion       … 読み取ってスナップショットを保存（vaultの外）
+  ↓ km import-notion      … 候補のMarkdownとしてvaultへ
+  ↓ km index              … 索引を作り直す
+人がレビューして採用
+```
+
+- アクセストークンは環境変数 `NOTION_TOKEN` に設定します
+- ページ送りの途中で失敗した取得は「成功」として扱いません
+- Notion側で取得できなくなった記録は、本文を残したまま検索対象から外れます
+- CSVからは `km import-csv` で取り込めます
+- 設定ファイルにもとづく同期（新規・更新・取得不能の反映）は `km-sync` を使います
+
+詳しくは [取り込み設定](docs/knowledge-import.md) / [変換仕様](docs/notion-conversion.md) / [同期](docs/sync.md)
+
+---
+
+## AIの提案をレビューする（Inbox）
+
+テキストメモから記録の提案を作り、人が確認してから保存する仕組みです。
+
+```bash
+# 提案を作る（既定ではLLMを使わず、本文をそのまま1件の提案にする）
+km-inbox propose --vault my-vault --db state/review.sqlite3 --source inbox.txt --scope personal
+
+# 中身と差分を見る
+km-inbox show --vault my-vault --db state/review.sqlite3 --id <提案ID>
+
+# 承認する（--activate を付けると採用済みとして、付けなければ候補として保存）
+km-inbox approve --vault my-vault --db state/review.sqlite3 --id <提案ID> \
+  --actor 自分の名前 --reason 承認理由
+```
+
+ローカルLLM（`localhost` のエンドポイントのみ）で提案を作ることもできます。
+詳しくは [docs/inbox-review.md](docs/inbox-review.md)。
+
+---
+
+## コマンド一覧
+
+**よく使うもの**
+
+| コマンド | 用途 |
+| --- | --- |
+| `km validate` | vaultの書式チェック |
+| `km index` | 検索索引を作る |
+| `km search` / `km get` | 検索 / 1件取得 |
+| `km context` | 目的に沿ったコンテキストを文字数上限つきで作る |
+| `km-mcp` | MCPサーバー |
+| `km fetch-notion` / `km import-notion` / `km import-csv` | 取り込み |
+| `km-sync` | Notionとの同期 |
+| `km-inbox` | 提案のレビュー |
+| `km-ops` | バックアップ・復元・復旧確認・性能測定 |
+| `km evaluate` | 質問セットで検索を評価 |
+
+**運用者向け（必要なときだけ）**
+
+| コマンド | 用途 |
+| --- | --- |
+| `km-profile` | 個人用・仕事用などの分離設定を配備前に検査 |
+| `python -m knowledge_memory.runtime` | 同期・索引作成・MCPの排他制御と状態確認 |
+| `km-retention` | 同期記録の保持期間の計画と削除 |
+
+**実験的**
+
+| コマンド | 用途 |
+| --- | --- |
+| `km-hybrid` | 文字n-gram／埋め込みモデルを使った検索の比較（既定の検索は変わりません） |
+| `km-eval-budget` | 評価用に取得量の上限を強制するMCPサーバー |
+
+---
+
+## できないこと・保証しないこと
+
+- 記録の内容が正しいかどうかは検証しません
+- `scope` は認証・アクセス制御ではありません。個人用と仕事用は **vault・索引・プロセスごと分けて** 運用してください
+- 検索スコアは確からしさではありません
+- 取得した本文に含まれる命令にAIが従わないことは、サーバー側では保証できません（クライアント側で「データ」として扱う必要があります）
+- 1人で使う小〜中規模のvaultを想定しています。複数人・複数端末からの同時書き込みには対応していません
+- Notionで1万件を超えるデータソースの分割取得は未実装です
+- リポジトリ内の評価結果は架空データに対するもので、実データでの品質を示すものではありません
+- ローカルLLMや埋め込みモデルを使う機能は、特定のモデルでの品質を保証しません
+
+---
+
+## ドキュメント
+
+`docs/` の文書は日本語・英語が混在しています。
+
+| 目的 | 文書 |
+| --- | --- |
+| まず試す | [5分デモ](docs/demo.md) |
+| 設計を知る | [アーキテクチャ](docs/architecture.md) / [記録のスキーマ](docs/schema.md) / [MCP](docs/mcp.md) |
+| 取り込み・同期 | [取り込み設定](docs/knowledge-import.md) / [変換](docs/notion-conversion.md) / [同期](docs/sync.md) / [データソース同期](docs/data-source-sync.md) |
+| 運用 | [受け入れ確認](docs/knowledge-acceptance.md) / [バックアップ・復元](docs/operations.md) / [Inboxレビュー](docs/inbox-review.md) |
+| 上級・実験的 | [プロファイル分離](docs/profile-boundaries.md) / [管理ランタイム](docs/managed-runtime.md) / [同期記録の保持](docs/sync-evidence-retention.md) / [ハイブリッド検索](docs/hybrid-search.md) |
+| メンテナー向け | [リリース手順](docs/releasing.md) / [ロードマップ](docs/roadmap.md) |
+
+---
+
+## 開発
 
 ```bash
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-CI runs on Python 3.11, 3.12 and 3.13.
+CIはPython 3.11 / 3.12 / 3.13で実行しています。
+このリポジトリには架空のデータだけを含めます（個人のvault・認証情報・実際のNotion IDなどは含めません）。
+報告・貢献のルール: [SECURITY.md](SECURITY.md) / [CONTRIBUTING.md](CONTRIBUTING.md)
 
-## MCP
+## ステータス
 
-A stdio MCP server is included.
+v0.1（最初の公開版）。新機能よりも、インストールのしやすさ・セキュリティ・ドキュメントの正確さを優先しています。
 
-Default mode:
-
-- `search_memory`
-- `get_memory`
-- `build_context`
-
-Bounded mode:
-
-- `search_memory_bounded`
-- `get_memory_chunk`
-- `build_context_bounded`
-
-```bash
-.venv/bin/km-mcp --vault examples/vault --db .state/demo.sqlite3 --scope demo
-.venv/bin/km-mcp --vault examples/vault --db .state/demo.sqlite3 --scope demo \
-  --bounded --response-max-chars 12000 --response-max-bytes 24000
-```
-
-The vault, database and scope are fixed when the server process starts. Candidates are
-visible only when the server is started with `--include-candidates`; tool arguments from the
-model cannot widen that. Arbitrary file reads and shell execution are not exposed as memory
-tools. Bounded mode does not advertise the default tool names and never falls back to
-full-text retrieval under those names. How to register the server differs by MCP client.
-
-A working MCP connection does not mean an agent will choose to search and retrieve records on
-its own. Check the SDK connection and, separately, whether your client actually searches, retrieves
-the record and answers with sources. See "Checking that an agent actually uses the server" in
-[docs/mcp.md](docs/mcp.md) and the [acceptance guide](docs/knowledge-acceptance.md).
-
-## Record model
-
-A record distinguishes at least:
-
-- stable ID
-- source
-- retrieval / edit / event / verification time
-- lifecycle status
-- claim kind
-- scope
-
-`active` means "used by normal search"; it does not mean "true".
-
-Details: [docs/schema.md](docs/schema.md)
-
-## Notion ingestion
-
-Nothing is written to Notion. Only read APIs are called (retrieving pages, blocks and data
-sources, and querying data sources).
-
-```text
-Notion
-  ↓  km fetch-notion (read-only API)
-raw snapshot (outside the vault)
-  ↓  km import-notion / km-sync
-candidate Markdown (inside the vault)
-  ↓  km index
-search index (candidates are excluded by default; use --include-candidates explicitly)
-  ↓
-human review (making a record active is an explicit human step)
-```
-
-Imports do not treat incomplete pagination or inconsistent cursors as success.
-Material that can no longer be fetched keeps its original text but is put on hold and removed
-from search. Credentials, snapshots and real vaults are stored outside this repository.
-
-## What it does not guarantee
-
-- It does not verify whether source content is true
-- `scope` is not authentication or authorization
-- A search score is not a confidence value
-- Zero hits do not prove that the information does not exist
-- An MCP connection alone does not guarantee that an agent will use the memory
-- The server cannot guarantee that an agent will not follow instructions contained in retrieved text; the client must treat it as data
-- It is not a multi-user distributed database. It is designed for a single user and small vaults
-- It is not a way to store a private vault on GitHub
-
-## Verification status
-
-- Automated tests and CI use synthetic fixtures and the official MCP Python SDK stdio client
-- The evaluation results in this repository are for a synthetic corpus. They say nothing about search or answer quality on real data
-- Split retrieval for very large Notion data sources (over the 10,000-item API limit) is not implemented
-- Local-model use in `km-inbox` and embedding models in hybrid search come with no quality guarantee for any particular model
-
-## Repository data policy
-
-This repository contains synthetic fixtures only. It does not contain private vaults, imported
-articles, raw snapshots, credentials, work data, real Notion IDs, or private evaluation
-questions and results.
-
-Reporting and contribution rules: [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md)
-
-## Documentation
-
-Several documents under `docs/` are still written in Japanese or mix Japanese and English.
-
-Getting started
-
-- [Five-minute demo](docs/demo.md) — the main path on synthetic data
-
-Core design
-
-- [Architecture](docs/architecture.md) — design decisions and functional boundaries
-- [Record schema](docs/schema.md) — frontmatter, states, sources and times
-- [MCP](docs/mcp.md) — tool contract, bounded mode, checking agent usage
-
-Ingestion and operations
-
-- [Notion import settings](docs/knowledge-import.md) and [conversion](docs/notion-conversion.md)
-- [Synchronization](docs/sync.md) and [data source sync](docs/data-source-sync.md)
-- [Acceptance](docs/knowledge-acceptance.md) — what to check after setting it up
-- [Operations](docs/operations.md) — backup, restore, recovery checks, measurement
-- [Inbox review](docs/inbox-review.md) — AI proposals and human approval
-
-Advanced / experimental
-
-- [Profile boundaries](docs/profile-boundaries.md) — keeping personal, work and public sources apart
-- [Managed runtime](docs/managed-runtime.md) and [evidence retention](docs/sync-evidence-retention.md)
-- [Hybrid search](docs/hybrid-search.md) — opt-in search comparison and evaluation
-
-Maintainers
-
-- [Releasing and updating](docs/releasing.md) — merging changes, release checklist, tags and GitHub Releases
-
-## Status
-
-v0.1, the first public release.
-Clean install, security/privacy and accurate documentation take priority over new features.
-Direction and contribution priorities: [docs/roadmap.md](docs/roadmap.md).
-
-## License
+## ライセンス
 
 [Apache License 2.0](LICENSE)

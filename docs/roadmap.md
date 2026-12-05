@@ -24,7 +24,8 @@ Done on `main` since `v0.1.0`:
 - CI builds the wheel and sdist once and installs each into a clean venv on Python 3.11–3.13,
   with a contents check of both artifacts ([#1](https://github.com/hoso-jpn/knowledge-memory-oss/issues/1))
 - a five-minute end-to-end demo on synthetic data, covered by the test suite ([docs/demo.md](demo.md), [#4](https://github.com/hoso-jpn/knowledge-memory-oss/issues/4))
-- an English-first README with a Japanese version ([#3](https://github.com/hoso-jpn/knowledge-memory-oss/issues/3))
+- an English-first README with a Japanese version ([#3](https://github.com/hoso-jpn/knowledge-memory-oss/issues/3)); the main
+  README was later switched to Japanese, with the English version in `README.en.md` ([#15](https://github.com/hoso-jpn/knowledge-memory-oss/issues/15))
 - a maintainer guide for merging and releasing ([docs/releasing.md](releasing.md), [#2](https://github.com/hoso-jpn/knowledge-memory-oss/issues/2))
 
 ## Current priorities
@@ -41,7 +42,7 @@ and macOS / Windows coverage. Publishing to PyPI would be a separate, explicit d
 
 ### English documentation
 
-The README is English-first, but several documents under `docs/` are still in Japanese or mix
+The main README is Japanese and `README.en.md` is the English version. Several documents under `docs/` are still in Japanese or mix
 both languages. The goal is an English version of each, starting with the documents a new user
 reads first: [schema](schema.md), [architecture](architecture.md) and [MCP](mcp.md).
 Translations must keep every limitation and caveat of the original.

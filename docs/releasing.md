@@ -146,7 +146,8 @@ for the release commit; it keeps them for 7 days.
 ### Documentation
 
 - README Quick start, demo and MCP examples match the current CLI.
-- "What it does not guarantee" and "Verification status" in both `README.md` and `README.ja.md`
+- 「できないこと・保証しないこと」 in `README.md` (Japanese), and "What it does not guarantee" and
+  "Verification status" in `README.en.md`
   still describe what was actually verified. Do not widen them for the release.
 
 ## 4. Version
@@ -162,7 +163,7 @@ The version PR (for example `chore: release 0.2.0` on a `chore/…` branch) chan
 - `pyproject.toml`: `[project] version`. This is the only version the package itself carries;
   there is no `__version__` in `src/`.
 - The version prose, where it names the current release:
-  - `README.md` and `README.ja.md`, section "Status";
+  - `README.md`, section 「ステータス」, and `README.en.md`, section "Status";
   - `SECURITY.md`, section "Supported versions".
 
 Search for the old version to catch anything new (for `0.1.0`: `-e '0\.1\.0' -e 'v0\.1'`):
