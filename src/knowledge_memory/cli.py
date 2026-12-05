@@ -11,6 +11,7 @@ from .context import build_context, write_context
 from .core import MemoryError, build_index, get_note, load_vault, search_notes
 from .evaluation import run_evaluation
 from .importer import import_csv
+from .lifecycle import change as change_lifecycle
 from .notion_api import API_BASE, NOTION_VERSION, fetch_snapshot
 from .notion_config import load_config
 from .notion_import import describe, import_snapshot, load_snapshot
@@ -81,6 +82,14 @@ def main(argv=None):
     command.add_argument("--out", type=Path)
     command.add_argument("--print", action="store_true",
                          help="write the context to stdout instead of the JSON summary")
+    for name, text in (("promote", "candidate -> active"), ("retract", "active/candidate -> retracted"),
+                       ("supersede", "active -> superseded, recorded in the replacing record")):
+        command = sub.add_parser(name, help=f"{text}; edits only the frontmatter lines involved")
+        command.add_argument("--vault", type=Path, required=True)
+        command.add_argument("--id", required=True)
+        if name == "supersede":
+            command.add_argument("--by", required=True, help="the active record that replaces --id")
+        command.add_argument("--dry-run", action="store_true", help="show the diff, write nothing")
     command = sub.add_parser("evaluate")
     command.add_argument("--db", type=Path, required=True)
     command.add_argument("--questions", type=Path, required=True)
@@ -135,6 +144,9 @@ def main(argv=None):
                 return 0
             result = {k: v for k, v in built.items() if k != "text"}
             result["out"] = str(args.out) if args.out else None
+        elif args.command in ("promote", "retract", "supersede"):
+            result = change_lifecycle(args.vault, args.command, args.id,
+                                      getattr(args, "by", None), args.dry_run)
         elif args.command == "evaluate":
             result = run_evaluation(args.db, args.questions, args.scope,
                                     args.include_candidates, args.limit)

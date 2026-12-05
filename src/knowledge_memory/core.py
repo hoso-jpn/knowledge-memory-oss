@@ -197,7 +197,12 @@ def snapshot(vault: Path) -> dict[str, bytes]:
 
 
 def load_vault(vault: Path) -> list[Note]:
-    notes = [parse_note(path, raw) for path, raw in sorted(snapshot(vault).items())]
+    return load_files(snapshot(vault))
+
+
+def load_files(files: dict[str, bytes]) -> list[Note]:
+    """Validate a whole vault given as {relative path: bytes}, including links across notes."""
+    notes = [parse_note(path, raw) for path, raw in sorted(files.items())]
     by_id = {}
     for note in notes:
         identifier = note.metadata["id"]

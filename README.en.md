@@ -80,6 +80,7 @@ The SQLite index can be rebuilt from the vault at any time.
 - SQLite FTS5 trigram search, plus literal search for terms shorter than 3 characters (`km search`)
 - state- and scope-aware search, stale-index detection
 - source-grounded record retrieval (`km get`)
+- explicit lifecycle changes run by a person (`km promote` / `km retract` / `km supersede`; only the `status`, `updated` and `supersedes` lines change, `--dry-run` shows the diff)
 - task context generation (`km context`)
 - read-only stdio MCP server, with a bounded mode that enforces response limits (`km-mcp`)
 - read-only Notion fetch and import, CSV import (`km fetch-notion` / `km import-notion` / `km import-csv`)
