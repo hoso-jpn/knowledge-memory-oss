@@ -211,6 +211,8 @@ MCPクライアントへの登録方法はクライアントごとに異なり�
 | 通常 | `search_memory` / `get_memory` / `build_context` | 検索 / 1件取得 / コンテキスト生成 |
 | 上限付き（`--bounded`） | `search_memory_bounded` / `get_memory_chunk` / `build_context_bounded` | 1回の応答の大きさに上限をかける。長い記録は分割して返す |
 
+`build_context` の `goal` は「何のためのコンテキストか」の説明です。記録を選ぶための検索語は `query` に短いキーワードで渡します（省略すると `goal` の文をそのまま検索するため、自然な文では0件になりがちです）。CLIの `km context` では `--goal` と `--query` です。
+
 ```bash
 km-mcp --vault my-vault --db state/personal.sqlite3 --scope personal \
   --bounded --response-max-chars 12000 --response-max-bytes 24000
@@ -282,7 +284,7 @@ km-inbox approve --vault my-vault --db state/review.sqlite3 --id <提案ID> \
 | `km validate` | vaultの書式チェック |
 | `km index` | 検索索引を作る |
 | `km search` / `km get` | 検索 / 1件取得 |
-| `km context` | 目的に沿ったコンテキストを文字数上限つきで作る |
+| `km context` | 目的に沿ったコンテキストを文字数上限つきで作る（`--query` で記録を選ぶ検索語を指定） |
 | `km-mcp` | MCPサーバー |
 | `km fetch-notion` / `km import-notion` / `km import-csv` | 取り込み |
 | `km-sync` | Notionとの同期 |

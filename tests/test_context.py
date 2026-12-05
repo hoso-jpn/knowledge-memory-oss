@@ -468,6 +468,54 @@ class AccountingTests(ContextTestCase):
 
 
 
+class QueryTests(ContextTestCase):
+    """The goal states the purpose; a separate query selects records by literal search."""
+
+    NATURAL_GOAL = "線形モデルの採否を確認したい"
+
+    def test_a_natural_goal_alone_finds_nothing_and_points_to_the_query(self):
+        result = self.build(goal=self.NATURAL_GOAL, project=None)
+        self.assertEqual((result["search_hits"], result["selected"]), (0, []))
+        self.assertIsNone(result["query"])
+        self.assertIn("`--query`", result["text"])
+
+    def test_a_query_selects_records_while_the_goal_stays_the_stated_purpose(self):
+        result = self.build(goal=self.NATURAL_GOAL, project=None, query="線形")
+        self.assertGreater(result["search_hits"], 0)
+        self.assertIn("decision-model", result["selected"])
+        self.assertEqual((result["goal"], result["query"]), (self.NATURAL_GOAL, "線形"))
+        self.assertIn(f"- 目的: {self.NATURAL_GOAL}", result["text"])
+        self.assertIn("- 検索語: 線形", result["text"])
+        self.assertIn("- 検索語の検索ヒット:", result["text"])
+        self.assertNotIn("`--query`", result["text"])
+
+    def test_a_query_with_no_hits_is_reported_as_such(self):
+        result = self.build(project=None, query="どの記録にも現れない架空の語")
+        self.assertEqual(result["search_hits"], 0)
+        self.assertIn("検索語による検索は0件でした", result["text"])
+
+    def test_an_invalid_query_is_refused_rather_than_ignored(self):
+        with self.assertRaisesRegex(MemoryError, "empty after normalization"):
+            self.build(query="\x00 ")
+        with self.assertRaisesRegex(MemoryError, "the search accepts at most 512"):
+            self.build(query="x" * 513)
+        with self.assertRaisesRegex(MemoryError, "query must be a string"):
+            self.build(query=["線形"])
+
+    def test_without_a_query_the_output_is_unchanged(self):
+        self.assertEqual(self.build()["text"], self.build(query=None)["text"])
+
+    def test_the_command_accepts_a_query(self):
+        done = subprocess.run([sys.executable, "-m", "knowledge_memory", "context",
+                               "--db", str(self.db), "--scope", "demo",
+                               "--goal", self.NATURAL_GOAL, "--query", "線形"],
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        summary = json.loads(done.stdout)
+        self.assertEqual(summary["query"], "線形")
+        self.assertIn("decision-model", summary["selected"])
+
+
 class SearchFailureTests(ContextTestCase):
     """A failing search is reported; it never becomes "no hits"."""
 
