@@ -124,8 +124,8 @@ def change(vault: Path, action: str, identifier: str, by: str | None = None,
     edits: dict[str, str] = {}
 
     def edit(target: Note, apply) -> None:
-        text = edits.get(target.path, target.content if not files[target.path].startswith(
-            codecs.BOM_UTF8) else BOM + target.content)
+        # Decoded without stripping a BOM, so the file is written back exactly as it was.
+        text = edits.get(target.path, files[target.path].decode("utf-8"))
         bom, front, body = _split(text, target.path)
         apply(front, target)
         edits[target.path] = bom + "".join(front) + body

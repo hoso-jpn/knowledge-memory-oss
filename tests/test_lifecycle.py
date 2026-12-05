@@ -50,10 +50,14 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(load_vault(self.vault)[0].metadata["status"], "active")
 
     def test_promote_keeps_a_date_style_updated_as_a_date(self):
-        self.write("draft", status="candidate")
+        for written in ("'2026-09-21'", "2026-09-21"):   # quoted string and YAML date
+            with self.subTest(updated=written):
+                self.write("draft", status="candidate", updated=written)
+                change(self.vault, "promote", "draft")
+                self.assertEqual(len(load_vault(self.vault)[0].metadata["updated"]), 10)
+        self.write("draft", status="candidate", updated="2026-09-21T09:00:00+09:00")
         change(self.vault, "promote", "draft")
-        updated = load_vault(self.vault)[0].metadata["updated"]
-        self.assertEqual(len(updated), 10)
+        self.assertGreater(len(load_vault(self.vault)[0].metadata["updated"]), 10)
 
     def test_promote_without_a_source_is_refused_and_writes_nothing(self):
         path = self.write("bare", status="candidate", sources="sources: []\n")
