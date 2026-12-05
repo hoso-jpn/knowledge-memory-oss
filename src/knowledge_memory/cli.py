@@ -72,6 +72,9 @@ def main(argv=None):
     command.add_argument("--db", type=Path, required=True)
     command.add_argument("--scope", required=True)
     command.add_argument("--goal", required=True)
+    command.add_argument("--query",
+                         help="search words for selecting records; the goal is then only "
+                              "the stated purpose. Without it the goal itself is searched")
     command.add_argument("--project")
     command.add_argument("--budget", type=int, default=8000)
     command.add_argument("--budget-unit", choices=("chars", "tokens"), default="chars")
@@ -127,7 +130,7 @@ def main(argv=None):
         elif args.command == "context":
             built = build_context(args.db, args.scope, args.goal, args.project, args.budget,
                                   args.budget_unit, args.depth, args.include_candidates,
-                                  args.include_history)
+                                  args.include_history, query=args.query)
             if args.out is not None:
                 write_context(built, args.out, args.db)
             if getattr(args, "print"):

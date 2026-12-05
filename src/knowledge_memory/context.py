@@ -160,7 +160,8 @@ def _order(note: dict) -> tuple:
 
 
 def collect(database: Path, scope: str, goal: str, project: str | None, depth: int,
-            include_candidates: bool, include_history: bool) -> tuple[list[dict], dict]:
+            include_candidates: bool, include_history: bool,
+            query: str | None = None) -> tuple[list[dict], dict]:
     """Choose the records. The same index and options give the same list, in the same order."""
     states = dict(include_candidates=include_candidates, include_history=include_history)
     everything = {n["id"]: n for n in read_notes(database, scope, **states)}
@@ -180,16 +181,29 @@ def collect(database: Path, scope: str, goal: str, project: str | None, depth: i
             raise MemoryError(f"{project!r} is kind {note['metadata']['kind']!r}, not project")
         seeds.append(project)
 
-    # The goal drives a literal search. Its failures are reported, never folded into "0".
-    # An index that is stale or unreadable propagates from search_notes untouched.
-    if len(goal) > MAX_QUERY:
-        raise MemoryError(f"the goal is {len(goal)} characters; the search accepts at most "
-                          f"{MAX_QUERY}. Shorten the goal, or select records with --project.")
-    if not normalize(goal):
+    # The query, or the goal when no query is given, drives a literal search. Its failures
+    # are reported, never folded into "0". An index that is stale or unreadable propagates
+    # from search_notes untouched.
+    if query is not None:
+        if len(query) > MAX_QUERY:
+            raise MemoryError(f"the query is {len(query)} characters; the search accepts at "
+                              f"most {MAX_QUERY}.")
+        if not normalize(query):
+            raise MemoryError("the query is empty after normalization; pass search words or "
+                              "omit the query to search with the goal")
+        terms = query
+    else:
+        if len(goal) > MAX_QUERY:
+            raise MemoryError(f"the goal is {len(goal)} characters; the search accepts at most "
+                              f"{MAX_QUERY}. Shorten the goal, pass short search words as a "
+                              f"query, or select records with --project.")
+        terms = goal
+    trace["search_source"] = "query" if query is not None else "goal"
+    if not normalize(terms):
         # Defined, not an error: there is nothing to match on, so no search is run.
         trace["search"] = "skipped: 正規化すると空になる目的語"
     else:
-        hits = [r["id"] for r in search_notes(database, goal, scope, 50, **states)]
+        hits = [r["id"] for r in search_notes(database, terms, scope, 50, **states)]
         trace["search_hits"] = len(hits)
         seeds.extend(sorted(hits))
     trace["seeds"] = sorted(dict.fromkeys(seeds))
@@ -299,7 +313,7 @@ def _lost(kept: list[dict], placements: list[tuple]) -> tuple[list[str], list[st
 def build_context(database: Path, scope: str, goal: str, project: str | None = None,
                   budget: int = 8000, budget_unit: str = "chars", depth: int = 2,
                   include_candidates: bool = False, include_history: bool = False,
-                  generated_at: str | None = None) -> dict:
+                  generated_at: str | None = None, query: str | None = None) -> dict:
     """Render the context. The finished document is measured before it is returned."""
     if not isinstance(scope, str) or not ID.fullmatch(scope):
         raise MemoryError("an explicit scope is required")
@@ -311,9 +325,11 @@ def build_context(database: Path, scope: str, goal: str, project: str | None = N
         raise MemoryError(f"depth must be between 0 and {MAX_DEPTH}")
     if not isinstance(goal, str) or not goal.strip():
         raise MemoryError("a goal is required")
+    if query is not None and not isinstance(query, str):
+        raise MemoryError("query must be a string")
 
     notes, trace = collect(database, scope, goal, project, depth,
-                           include_candidates, include_history)
+                           include_candidates, include_history, query)
     meta = index_meta(database)
     stamp = generated_at or datetime.now(timezone.utc).isoformat()
     unit_note = ("この文書全体。出典と固定文を含む" if budget_unit == "chars"
@@ -324,6 +340,7 @@ def build_context(database: Path, scope: str, goal: str, project: str | None = N
         "# タスク用文脈",
         "",
         f"- 目的: {goal}",
+        *([f"- 検索語: {query}"] if query is not None else []),
         f"- scope: {scope}",
         f"- project: {project or '(指定なし)'}",
         f"- 予算: {budget} {budget_unit}（{unit_note}）",
@@ -342,9 +359,13 @@ def build_context(database: Path, scope: str, goal: str, project: str | None = N
     if trace["search"] != "ran":
         header.append(f"目的語による検索は実行していません（{trace['search']}）。")
     elif trace["search_hits"] == 0:
+        source = "検索語" if query is not None else "目的語"
         header.append(
-            "目的語による検索は0件でした。現在の検索は字面の一致だけなので、"
+            f"{source}による検索は0件でした。現在の検索は字面の一致だけなので、"
             "**根拠が存在しないことを意味しません**。")
+        if query is None:
+            header.append("目的の文をそのまま検索しています。短いキーワードを検索語"
+                          "（`--query`、MCPでは `query`）として渡すと見つかる場合があります。")
     header += ["", "---", ""]
 
     placements = [(section, note, excerpt)
@@ -358,7 +379,7 @@ def build_context(database: Path, scope: str, goal: str, project: str | None = N
                f"- 採用した記録: {len({i['id'] for i in kept})}件"
                f"（選択 {len(notes)}件、重複なし・循環は訪問済み集合で停止）",
                f"- 起点: {', '.join(trace['seeds']) or '(なし)'}",
-               f"- 目的語の検索ヒット: {trace['search_hits']}件",
+               f"- {'検索語' if query is not None else '目的語'}の検索ヒット: {trace['search_hits']}件",
                "- 記録は「時点の新しい順、同時点はID順」で並べています。"
                "同じ索引と同じ指定なら、並びも選択も同じになります（生成時刻を除く）。",
                "- 節への振り分けは記録の kind と本文見出し（適用条件・限界・例外・未解決）"
@@ -425,7 +446,7 @@ def build_context(database: Path, scope: str, goal: str, project: str | None = N
                           f"{budget}. The document is not returned.")
 
     gone, partial = _lost(kept, placements)
-    return {"text": text, "scope": scope, "goal": goal, "project": project,
+    return {"text": text, "scope": scope, "goal": goal, "query": query, "project": project,
             "budget": budget, "budget_unit": budget_unit,
             "budget_guarantee": "exact" if budget_unit == "chars" else "estimate",
             "size": size, "size_is_estimate": budget_unit != "chars", "within_budget": True,
