@@ -317,9 +317,30 @@ def main():
             result = review(a.db, a.vault, a.id, a.action, a.actor, a.reason, replacement, a.activate)
         print(encode(result))
         return 0
-    except (MemoryError, OSError, ValueError):
-        print('{"error":"inbox operation refused; inspect source, proposal and review state"}', file=sys.stderr)
+    except Exception as exc:
+        print(encode({'error': error_message(exc)}), file=sys.stderr)
         return 2
+
+
+def error_message(exc: BaseException) -> str:
+    """A reason the operator can act on, without echoing inbox, proposal or model text.
+
+    MemoryError messages raised in this package are fixed strings (model failures are
+    already reduced to one), so they are shown as they are. Other errors are reduced to
+    their kind, because their text can quote the input that failed.
+    """
+    if isinstance(exc, MemoryError):
+        return str(exc)
+    if isinstance(exc, OSError):
+        name = f': {exc.filename}' if getattr(exc, 'filename', None) else ''
+        return f'file error ({exc.strerror or type(exc).__name__}){name}'
+    if isinstance(exc, UnicodeError):
+        return 'input is not valid UTF-8 text'
+    if isinstance(exc, ValueError):
+        return 'replacement file must be a JSON proposal object'
+    if isinstance(exc, sqlite3.Error):
+        return f'review DB error ({type(exc).__name__}); check the --db file'
+    raise exc
 
 
 if __name__ == '__main__':

@@ -1,10 +1,12 @@
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
 from knowledge_memory.core import MemoryError, load_vault
-from knowledge_memory.inbox import ExtractiveAdapter, LocalModelAdapter, propose, review
+from knowledge_memory.inbox import ExtractiveAdapter, LocalModelAdapter, error_message, propose, review
 from knowledge_memory.staging import note_text
 
 
@@ -124,3 +126,47 @@ class InboxTests(unittest.TestCase):
         for endpoint in ('https://api.example.com/v1', 'http://127.0.0.1@evil/v1', 'http://localhost/v1?token=secret'):
             with self.assertRaises(MemoryError):
                 LocalModelAdapter(endpoint, 'demo')
+
+class InboxCommandErrorTests(unittest.TestCase):
+    """The command says why it refused, without echoing inbox or model text."""
+
+    setUp = InboxTests.setUp
+    proposal = InboxTests.proposal
+
+    def km_inbox(self, *args):
+        done = subprocess.run([sys.executable, '-m', 'knowledge_memory.inbox', *args,
+                               '--vault', str(self.vault), '--db', str(self.db)],
+                              capture_output=True, text=True)
+        error = json.loads(done.stderr)['error'] if done.returncode else None
+        return done.returncode, error
+
+    def test_reasons_are_reported(self):
+        code, error = self.km_inbox('approve', '--id', 'proposal-missing', '--actor', 'h', '--reason', 'r')
+        self.assertEqual((code, error), (2, 'proposal is unavailable for this vault'))
+        pid = self.proposal()
+        code, error = self.km_inbox('approve', '--id', pid)
+        self.assertEqual((code, error), (2, 'pending proposal, actor and reason are required'))
+        self.source.write_text('changed after the proposal')
+        code, error = self.km_inbox('approve', '--id', pid, '--actor', 'h', '--reason', 'r')
+        self.assertEqual((code, error), (2, 'inbox changed; generate and review a new proposal'))
+        code, error = self.km_inbox('propose', '--source', str(self.source))
+        self.assertEqual(code, 2)
+        self.assertIn('source/scope', error)
+
+    def test_file_and_json_errors_do_not_quote_their_input(self):
+        pid = self.proposal()
+        secret = self.root / 'replacement.json'
+        secret.write_text('{"title": "SYNTHETIC-SECRET" oops')
+        code, error = self.km_inbox('revise', '--id', pid, '--actor', 'h', '--reason', 'r',
+                                    '--replacement', str(secret))
+        self.assertEqual((code, error), (2, 'replacement file must be a JSON proposal object'))
+        code, error = self.km_inbox('propose', '--scope', 'demo',
+                                    '--source', str(self.root / 'missing.txt'))
+        self.assertEqual(code, 2)
+        self.assertTrue(error.startswith('file error ('), error)
+        self.assertEqual(error_message(UnicodeDecodeError('utf-8', b'SECRET', 0, 1, 'bad')),
+                         'input is not valid UTF-8 text')
+
+    def test_a_model_failure_does_not_echo_the_response(self):
+        self.assertEqual(error_message(MemoryError('local model returned no valid proposal response')),
+                         'local model returned no valid proposal response')
