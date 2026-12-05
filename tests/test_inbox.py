@@ -166,6 +166,8 @@ class InboxCommandErrorTests(unittest.TestCase):
         self.assertTrue(error.startswith('file error ('), error)
         self.assertEqual(error_message(UnicodeDecodeError('utf-8', b'SECRET', 0, 1, 'bad')),
                          'input is not valid UTF-8 text')
+        self.assertEqual(error_message(ValueError('SYNTHETIC-SECRET')),
+                         'invalid argument value; check the command options')
 
     def test_a_model_failure_does_not_echo_the_response(self):
         self.assertEqual(error_message(MemoryError('local model returned no valid proposal response')),

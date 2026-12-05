@@ -336,8 +336,10 @@ def error_message(exc: BaseException) -> str:
         return f'file error ({exc.strerror or type(exc).__name__}){name}'
     if isinstance(exc, UnicodeError):
         return 'input is not valid UTF-8 text'
-    if isinstance(exc, ValueError):
+    if isinstance(exc, json.JSONDecodeError):
         return 'replacement file must be a JSON proposal object'
+    if isinstance(exc, ValueError):
+        return 'invalid argument value; check the command options'
     if isinstance(exc, sqlite3.Error):
         return f'review DB error ({type(exc).__name__}); check the --db file'
     raise exc
