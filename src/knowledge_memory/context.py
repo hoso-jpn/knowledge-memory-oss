@@ -198,7 +198,6 @@ def collect(database: Path, scope: str, goal: str, project: str | None, depth: i
                               f"{MAX_QUERY}. Shorten the goal, pass short search words as a "
                               f"query, or select records with --project.")
         terms = goal
-    trace["search_source"] = "query" if query is not None else "goal"
     if not normalize(terms):
         # Defined, not an error: there is nothing to match on, so no search is run.
         trace["search"] = "skipped: 正規化すると空になる目的語"
