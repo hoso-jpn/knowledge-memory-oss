@@ -51,6 +51,8 @@ vaultを別のPrivate repositoryで履歴管理することはできるが、こ
 いずれもsynthetic fixtureとCIで検証している。実データでの検索・回答品質は、この表の対象外である。
 
 SQLiteのtrigramは部分一致に使え、3文字未満のFTS検索には制約があるため短語を別経路で検索する。
+空白で区切った複数語は、すべての語を含む記録を返す（AND）。クエリ全体をダブルクォートで囲むと1つのフレーズとして扱う。
+ORや意味の近さによる検索は既定の検索に含めない。
 [SQLite公式文書](https://sqlite.org/fts5.html#the_trigram_tokenizer)
 
 ## MCP接続
