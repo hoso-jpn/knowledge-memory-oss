@@ -313,6 +313,19 @@ def _scope(scope):
         raise MemoryError("an explicit scope is required")
 
 
+def query_terms(query: str) -> list[str]:
+    """Normalized search terms. Every term must occur in a record (AND).
+
+    Whitespace separates terms. A query wrapped in double quotes is one phrase, so words
+    that must stay adjacent can still be searched together.
+    """
+    text = normalize(query)
+    if len(text) >= 2 and text[0] == text[-1] == '"':
+        phrase = text[1:-1].strip()
+        return [phrase] if phrase else []
+    return list(dict.fromkeys(text.split()))
+
+
 def search_notes(database: Path, query: str, scope: str, limit: int = 10,
                  include_candidates: bool = False, include_history: bool = False) -> list[dict]:
     _scope(scope)
@@ -320,26 +333,31 @@ def search_notes(database: Path, query: str, scope: str, limit: int = 10,
         raise MemoryError("query must contain 1 to 512 characters")
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
         raise MemoryError("limit must be between 1 and 50")
-    term = normalize(query)
-    if not term:
+    terms = query_terms(query)
+    if not terms:
         raise MemoryError("query is empty after normalization")
     states = _states(include_candidates, include_history)
     placeholders = ",".join("?" for _ in states)
     where = f"n.scope = ? AND n.status IN ({placeholders}) AND source_allowed(n.id)"
     params = [scope, *states]
-    if len(term) >= 3:
-        quoted = '"' + term.replace('"', '""') + '"'
+    long_terms = [t for t in terms if len(t) >= 3]
+    # Terms under 3 characters cannot use the trigram index; they are matched literally,
+    # with no LIKE wildcards or FTS syntax interpretation.
+    short_terms = [t for t in terms if len(t) < 3]
+    literal = "".join(" AND instr(n.search_text, ?) > 0" for _ in short_terms)
+    if long_terms:
+        # Every term is its own quoted FTS phrase, so FTS operators in a query stay literal.
+        match = " AND ".join('"' + t.replace('"', '""') + '"' for t in long_terms)
         sql = f"""SELECT n.*, snippet(search, 0, '[', ']', '…', 24) AS excerpt
                   FROM search JOIN notes n ON n.rowid = search.rowid
-                  WHERE search MATCH ? AND {where}
+                  WHERE search MATCH ?{literal} AND {where}
                   ORDER BY bm25(search), n.id LIMIT ?"""
-        params = [quoted, *params, limit]
+        params = [match, *short_terms, *params, limit]
     else:
-        # Literal short-term search: no LIKE wildcards or FTS syntax interpretation.
         sql = f"""SELECT n.*, substr(n.search_text, max(1, instr(n.search_text, ?) - 50), 160) AS excerpt
-                  FROM notes n WHERE instr(n.search_text, ?) > 0 AND {where}
+                  FROM notes n WHERE 1{literal} AND {where}
                   ORDER BY n.id LIMIT ?"""
-        params = [term, term, *params, limit]
+        params = [short_terms[0], *short_terms, *params, limit]
     con = _connect(database)
     try:
         rows = con.execute(sql, params).fetchall()
