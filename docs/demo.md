@@ -66,7 +66,7 @@ means "resume the yield-forecast review".
 - Search quality on real notes. The fixture is small and synthetic.
 - Whether a particular AI agent or MCP client chooses to call the tools. See
   [Checking that an agent actually uses the server](mcp.md#checking-that-an-agent-actually-uses-the-server).
-- Notion import, sync, inbox review and operations commands. See the [README](../README.md#documentation).
+- Notion import, sync, inbox review and operations commands. See the [README](../README.md#ドキュメント) ([English](../README.en.md#documentation)).
 
 The demo is run by `tests/test_demo.py`, which is part of the normal test suite and of CI. It
 also checks that nothing is left in the checkout, the working directory or the temporary
