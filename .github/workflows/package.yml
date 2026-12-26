@@ -93,3 +93,75 @@ jobs:
           name: dist
           path: ${{ runner.temp }}/dist
       - run: python scripts/verify_distribution.py install "${{ runner.temp }}/dist/*.whl" --extra "${{ matrix.extra }}"
+
+  # Offline installation: the wheelhouse is built while the network is available, then the
+  # install, the tests and the Docker + mcpo example run with the network disabled
+  # (`docker run --network none` / `docker build --network none`). See docs/offline-install.md.
+  offline:
+    name: offline install from a wheelhouse (network disabled) / Linux / Python 3.13
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # python:3.13-slim, pinned by digest so the wheelhouse and the offline install use one interpreter.
+      PYTHON_IMAGE: python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+      MCPO_VERSION: '0.0.23'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the wheelhouse (the only step with network access)
+        run: |
+          mkdir -p "$RUNNER_TEMP/offline/wheelhouse"
+          docker pull "$PYTHON_IMAGE"
+          docker run --rm -e MCPO_VERSION -v "$PWD:/checkout:ro" \
+            -v "$RUNNER_TEMP/offline/wheelhouse:/wheelhouse" "$PYTHON_IMAGE" sh -ec '
+              cp -R /checkout /tmp/src
+              python -m pip wheel --disable-pip-version-check --wheel-dir /wheelhouse \
+                "/tmp/src[mcp]" "mcpo==$MCPO_VERSION"'
+          ls -l "$RUNNER_TEMP/offline/wheelhouse"
+      - name: Install with --no-index and run the tests (network none)
+        run: |
+          docker run --rm --network none -v "$PWD:/checkout:ro" \
+            -v "$RUNNER_TEMP/offline/wheelhouse:/wheelhouse:ro" "$PYTHON_IMAGE" \
+            sh /checkout/scripts/offline_check.sh /wheelhouse /checkout
+      - name: Build and run the Docker + mcpo example (network none)
+        run: |
+          docker build --network none --build-arg PYTHON_IMAGE="$PYTHON_IMAGE" \
+            -t km-offline -f examples/docker/Dockerfile "$RUNNER_TEMP/offline"
+          docker volume create km-state
+          docker run --rm --network none -v "$PWD/examples/vault:/data/vault:ro" \
+            -v km-state:/data/state --entrypoint km km-offline \
+            index --vault /data/vault --db /data/state/index.sqlite3
+          docker run -d --name km-mcpo --network none -e MCPO_API_KEY=ci-placeholder-key \
+            -v "$PWD/examples/vault:/data/vault:ro" -v km-state:/data/state km-offline \
+            km-mcp --vault /data/vault --db /data/state/index.sqlite3 --scope demo
+          docker exec -i km-mcpo python -I - <<'PY'
+          import json, time, urllib.error, urllib.request
+          base = "http://127.0.0.1:8000"
+          def call(path, key=None):
+              headers = {"Content-Type": "application/json"}
+              if key:
+                  headers["Authorization"] = "Bearer " + key
+              request = urllib.request.Request(base + path, headers=headers,
+                                               data=json.dumps({"query": "育種"}).encode())
+              try:
+                  with urllib.request.urlopen(request, timeout=30) as response:
+                      return response.status, json.load(response)
+              except urllib.error.HTTPError as exc:
+                  return exc.code, None
+          for _ in range(60):
+              try:
+                  urllib.request.urlopen(base + "/openapi.json", timeout=2)
+                  break
+              except OSError:
+                  time.sleep(1)
+          else:
+              raise SystemExit("mcpo did not start")
+          assert call("/search_memory")[0] == 401, "requests without the API key must be refused"
+          status, result = call("/search_memory", "ci-placeholder-key")
+          assert status == 200 and [r["id"] for r in result] == ["note-search-example"], (status, result)
+          print("mcpo in Docker answered search_memory:", [r["id"] for r in result])
+          PY
+      - name: Container logs
+        if: always()
+        run: docker logs km-mcpo 2>&1 | tail -n 50 || true
