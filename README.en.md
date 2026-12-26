@@ -206,6 +206,11 @@ Imports do not treat incomplete pagination or inconsistent cursors as success.
 Material that can no longer be fetched keeps its original text but is put on hold and removed
 from search. Credentials, snapshots and real vaults are stored outside this repository.
 
+An existing folder of Markdown files without frontmatter can be imported as candidates with
+`km import-markdown --source <folder> --vault <vault> --scope <scope>`. The folder is only read;
+each file becomes one candidate with a generated ID, title, source reference and
+`origin.kind: markdown_folder`. See [docs/usage.md](docs/usage.md) (Japanese).
+
 ## What it does not guarantee
 
 - It does not verify whether source content is true
