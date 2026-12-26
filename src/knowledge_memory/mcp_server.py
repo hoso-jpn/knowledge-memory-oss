@@ -8,6 +8,7 @@ import logging
 import sys
 from pathlib import Path
 
+from .audit import ENV, AuditedTools, AuditLog, resolve_path as resolve_audit_path
 from .bounded import ResponseLimit, chunk_response, response_text, search_response
 from .context import ContextBudgetError, build_context
 from .core import ID, MemoryError, get_note, index_meta, search_notes
@@ -164,7 +165,26 @@ async def serve(adapter: MemoryTools):
         await server.run(read, write, server.create_initialization_options())
 
 
-def main():
+def build_adapter(args, environ=None):
+    """The adapter km-mcp serves, with every operator option applied."""
+    if args.bounded:
+        adapter = BoundedMemoryTools(args.vault, args.db, args.scope, args.include_candidates,
+                                     max_chars=args.response_max_chars, max_bytes=args.response_max_bytes)
+    else:
+        if (args.response_max_chars, args.response_max_bytes) != (12000, 24000):
+            raise MemoryError('response limits require --bounded')
+        adapter = MemoryTools(args.vault, args.db, args.scope, args.include_candidates)
+    if args.serialized:
+        from .runtime import SerializedTools
+        adapter = SerializedTools(adapter)
+    audit_path = resolve_audit_path(getattr(args, 'audit_log', None), environ)
+    if audit_path is not None:
+        # Outermost, so calls refused by the runtime lock are logged as errors too.
+        adapter = AuditedTools(adapter, AuditLog(audit_path, args.vault))
+    return adapter
+
+
+def main(argv=None, environ=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--vault', type=Path, required=True)
     parser.add_argument('--db', type=Path, required=True)
@@ -174,20 +194,14 @@ def main():
     parser.add_argument('--bounded', action='store_true', help='advertise bounded tools with explicit new names')
     parser.add_argument('--response-max-chars', type=int, default=12000)
     parser.add_argument('--response-max-bytes', type=int, default=24000)
-    args = parser.parse_args()
+    parser.add_argument('--audit-log', type=Path,
+                        help=f'append one JSONL line per tool call (time, tool, returned record IDs, '
+                             f'SHA-256 of query/goal; never their text). Off by default; {ENV} '
+                             f'sets the same path')
+    args = parser.parse_args(argv)
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
     try:
-        if args.bounded:
-            adapter = BoundedMemoryTools(args.vault, args.db, args.scope, args.include_candidates,
-                                         max_chars=args.response_max_chars, max_bytes=args.response_max_bytes)
-        else:
-            if (args.response_max_chars, args.response_max_bytes) != (12000, 24000):
-                raise MemoryError('response limits require --bounded')
-            adapter = MemoryTools(args.vault, args.db, args.scope, args.include_candidates)
-        if args.serialized:
-            from .runtime import SerializedTools
-            adapter = SerializedTools(adapter)
-        asyncio.run(serve(adapter))
+        asyncio.run(serve(build_adapter(args, environ)))
     except (MemoryError, OSError, ImportError) as exc:
         print(f'km-mcp: {exc}', file=sys.stderr)
         return 2

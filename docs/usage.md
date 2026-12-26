@@ -128,6 +128,7 @@ km-mcp --vault my-vault --db state/personal.sqlite3 --scope personal \
 - vault・索引・scopeはサーバー起動時に固定され、AIがツールの引数で変えることはできません
 - 候補（`candidate`）は起動時に `--include-candidates` を付けた場合だけ見えます
 - ファイルの任意読み取りやシェル実行はできません
+- `--audit-log ファイル`（または環境変数 `KM_MCP_AUDIT_LOG`）を指定すると、呼び出しごとに時刻・ツール名・返した記録のID・検索語のハッシュをJSONLで記録します（既定は無効。検索語の本文は記録しません）。詳しくは [mcp.md](mcp.md#アクセス監査ログopt-injsonl)
 
 ### 注意
 

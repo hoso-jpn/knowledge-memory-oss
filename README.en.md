@@ -165,6 +165,10 @@ model cannot widen that. Arbitrary file reads and shell execution are not expose
 tools. Bounded mode does not advertise the default tool names and never falls back to
 full-text retrieval under those names. How to register the server differs by MCP client.
 
+An opt-in access log is available: with `--audit-log PATH` (or `KM_MCP_AUDIT_LOG=PATH`) the server
+appends one JSONL line per tool call with the time, tool name, returned record IDs and a SHA-256 of
+`query` / `goal`, never their text. It is off by default. See docs/mcp.md (Japanese).
+
 A working MCP connection does not mean an agent will choose to search and retrieve records on
 its own. Check the SDK connection and, separately, whether your client actually searches, retrieves
 the record and answers with sources. See "Checking that an agent actually uses the server" in
