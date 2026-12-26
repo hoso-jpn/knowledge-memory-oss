@@ -145,7 +145,8 @@ for the release commit; it keeps them for 7 days.
 
 ### Documentation
 
-- README Quick start, demo and MCP examples match the current CLI.
+- README Quick start, demo and MCP examples match the current CLI (the Japanese MCP examples and
+  command list are in [usage.md](usage.md)).
 - 「できないこと・保証しないこと」 in `README.md` (Japanese), and "What it does not guarantee" and
   "Verification status" in `README.en.md`
   still describe what was actually verified. Do not widen them for the release.
