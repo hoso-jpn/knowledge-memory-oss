@@ -252,6 +252,7 @@ Ingestion and operations
 - [Synchronization](docs/sync.md) and [data source sync](docs/data-source-sync.md)
 - [Acceptance](docs/knowledge-acceptance.md) — what to check after setting it up
 - [Operations](docs/operations.md) — backup, restore, recovery checks, measurement
+- [Offline installation](docs/offline-install.md) — wheelhouse, `pip install --no-index`, Docker + mcpo (Japanese)
 - [Inbox review](docs/inbox-review.md) — AI proposals and human approval
 
 Advanced / experimental

@@ -44,6 +44,8 @@ console scriptとsynthetic vaultでの `km` smoke testを確認する。wheel / 
 `scripts/verify_distribution.py` に明記している。CIはLinuxでPython 3.11 / 3.12 / 3.13、macOS / Windowsで
 Python 3.13のartifact installも確認する。optional dependencyはmodel weightをdownloadせず、依存packageが解決・install
 されるところまでを `--extra mcp` / `--extra semantic` でsmoke testする。
+`offline` jobはwheelhouseを作った後、network無効のcontainerで `pip install --no-index`、全test、
+Docker + mcpoのsmoke testを行う（手順は[docs/offline-install.md](docs/offline-install.md)）。
 
 ## Pull requests
 
