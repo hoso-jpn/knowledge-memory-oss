@@ -115,3 +115,35 @@ contextは既存の省略表示を保ち、直列化結果が収まるまで本�
 特定のクライアント・ブリッジ・モデルでコンテキスト超過が改善するかは、このrepositoryでは検証しない。
 導入時はクライアント各版、モデル、入力長・生成枠、上限、省略表示、末尾根拠への到達を
 少数例で別々に記録する。
+
+## アクセス監査ログ（opt-in、JSONL）
+
+既定では何も記録しない。運用者が起動時に `--audit-log` を指定するか、環境変数
+`KM_MCP_AUDIT_LOG` にパスを設定したときだけ、ツール呼び出し1回につき1行のJSONを追記する。
+両方あれば `--audit-log` を使う。モデルやクライアントから有効・無効を切り替えることはできない。
+
+```bash
+km-mcp --vault /outside/personal/vault --db /outside/personal/index.sqlite3 \
+  --scope personal --audit-log /outside/personal/logs/mcp-access.jsonl
+```
+
+```json
+{"outcome":"ok","query_sha256":{"query":"<64桁のsha256>"},"record_ids":["note-a","note-b"],"scope":"personal","time":"2026-12-26T09:00:00.000+00:00","tool":"search_memory","version":1}
+```
+
+| 項目 | 内容 |
+| --- | --- |
+| `time` | 呼び出しが終わった時刻（UTC、ミリ秒） |
+| `tool` | ツール名。公開していない名前で呼ばれた場合は `unknown` |
+| `scope` | 起動時に固定したscope |
+| `outcome` | `ok` か `error`（拒否・エラー。エラー文は記録しない） |
+| `record_ids` | 応答に含めた記録のID（検索結果の順、`build_context*` はコンテキストに入った記録、取得系はそのID）。`error` では空 |
+| `query_sha256` | 自由文の引数 `query`・`goal` それぞれの、受け取ったままの文字列（UTF-8）のSHA-256 |
+
+- **`query`・`goal` の本文は記録しない。** それ以外の引数（`limit`、`budget`、`identifier` など）も記録しない
+- SHA-256は暗号化ではない。短い検索語は候補を順に試せば推測できるため、ログはvaultと同じ扱いで保管する
+- ログはvaultの外に置く（vaultの中・シンボリックリンク・通常のファイル以外は起動時に拒否する）。
+  新しく作るファイルの権限は `0600`（POSIX）
+- 起動時にファイルを開けない場合は起動しない。呼び出し後に1行を書けなかった場合、その応答は返さずエラーにする
+- 追記のみで、ローテーションや削除はしない。必要なら運用側で行う
+- 記録するのは「サーバーが何を返したか」で、AIがそれを読んだか・使ったかは分からない
