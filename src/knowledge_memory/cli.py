@@ -12,6 +12,7 @@ from .core import MemoryError, build_index, get_note, load_vault, search_notes
 from .evaluation import run_evaluation
 from .importer import import_csv
 from .lifecycle import change as change_lifecycle
+from .markdown_import import import_markdown
 from .notion_api import API_BASE, NOTION_VERSION, fetch_snapshot
 from .notion_config import load_config
 from .notion_import import describe, import_snapshot, load_snapshot
@@ -45,6 +46,14 @@ def main(argv=None):
     command.add_argument("--dry-run", action="store_true")
     for role in ("id", "title", "body", "date", "published", "status"):
         command.add_argument(f"--{role}-column")
+    command = sub.add_parser("import-markdown",
+                             help="import a folder of Markdown files without frontmatter as candidates")
+    command.add_argument("--source", type=Path, required=True,
+                         help="folder of .md files; read only, must not overlap the vault")
+    command.add_argument("--vault", type=Path, required=True)
+    command.add_argument("--scope", required=True)
+    command.add_argument("--subdir", default="20-sources")
+    command.add_argument("--dry-run", action="store_true")
     command = sub.add_parser("fetch-notion")
     command.add_argument("--out", type=Path, required=True)
     command.add_argument("--data-source")
@@ -119,6 +128,8 @@ def main(argv=None):
                          for role in ("id", "title", "body", "date", "published", "status")}
             result = import_csv(args.csv, args.vault, args.scope, args.subdir,
                                 overrides, args.raw, args.dry_run)
+        elif args.command == "import-markdown":
+            result = import_markdown(args.source, args.vault, args.scope, args.subdir, args.dry_run)
         elif args.command == "fetch-notion":
             token = os.environ.get(args.token_env, "")
             if not token:

@@ -8,8 +8,9 @@
 1. [自分のメモで使う](#自分のメモで使う)
 2. [AIエージェントにつなぐ（MCP）](#aiエージェントにつなぐmcp)
 3. [Notionから取り込む](#notionから取り込む)
-4. [AIの提案をレビューする（Inbox）](#aiの提案をレビューするinbox)
-5. [コマンド一覧](#コマンド一覧)
+4. [frontmatterのないMarkdownフォルダを取り込む](#frontmatterのないmarkdownフォルダを取り込む)
+5. [AIの提案をレビューする（Inbox）](#aiの提案をレビューするinbox)
+6. [コマンド一覧](#コマンド一覧)
 
 ## 自分のメモで使う
 
@@ -156,6 +157,40 @@ Notion
 
 詳しくは [取り込み設定](knowledge-import.md) / [変換仕様](notion-conversion.md) / [同期](sync.md)
 
+## frontmatterのないMarkdownフォルダを取り込む
+
+YAMLヘッダーのない既存のMarkdownフォルダ（他のツールで書きためたメモなど）を、そのまま候補として取り込めます。
+元のフォルダは読むだけで、書き換えません。
+
+```bash
+km import-markdown --source path/to/notes --vault my-vault --scope personal --dry-run   # 何が起きるかだけ表示
+km import-markdown --source path/to/notes --vault my-vault --scope personal
+km index  --vault my-vault --db state/personal.sqlite3
+km search --db state/personal.sqlite3 --scope personal --include-candidates 草丈
+```
+
+各 `.md` ファイルが1件の記録になり、次のメタデータが自動で付きます。本文はファイルの内容そのままです。
+
+| 項目 | 付く値 |
+| --- | --- |
+| `id` | `md-` ＋ 相対パスの英数字部分 ＋ 相対パスのハッシュ16桁（同じパスなら毎回同じ） |
+| `title` | 最初の `# 見出し`（コードブロック内は除く）。なければファイル名 |
+| `status` / `kind` / `claim_kind` | `candidate` / `source` / `source_report` |
+| `sources` | `markdown-file:<相対パス>`（locatorも相対パス） |
+| `origin` | `kind: markdown_folder`、ファイルのSHA-256、読み取った時刻、ファイル名 |
+| `updated` | 取り込んだ日 |
+
+- 取り込んだ記録はすべて **候補（`candidate`）** です。通常の検索には出ず、`--include-candidates` を付けたときだけ見えます。
+  `origin.kind: markdown_folder` で、他の経路の記録と区別できます。採用するときは内容を確認して `km promote` します
+- 置き先は既定で `20-sources/`（`--subdir` で変更）。取り込み元のフォルダごとに `--subdir` を分けると、
+  `absent_from_source`（取り込み元から消えたファイル）の報告が混ざりません
+- もう一度実行すると、変わっていないファイルはそのまま、変わったファイルだけ更新します。
+  vault側で編集・採用した記録は上書きせず `locally_modified` として報告します。取り込み元から消えたファイルの記録は消しません
+- 先頭が `---` のファイル（frontmatterがあるもの）は取り込まず、`skipped_with_frontmatter` に一覧を出します
+- UTF-8でないファイル・大きすぎるファイル・シンボリックリンクがあると、何も書かずに止まります。
+  取り込み元とvaultが互いの中にある場合も止まります
+- 隠しファイル・隠しフォルダ（`.` で始まるもの）と `.md` 以外のファイルは対象外です
+
 ## AIの提案をレビューする（Inbox）
 
 テキストメモから記録の提案を作り、人が確認してから保存する仕組みです。
@@ -187,7 +222,7 @@ km-inbox approve --vault my-vault --db state/review.sqlite3 --id <提案ID> \
 | `km search` / `km get` | 検索 / 1件取得 |
 | `km context` | 目的に沿ったコンテキストを文字数上限つきで作る（`--query` で記録を選ぶ検索語を指定） |
 | `km-mcp` | MCPサーバー |
-| `km fetch-notion` / `km import-notion` / `km import-csv` | 取り込み |
+| `km fetch-notion` / `km import-notion` / `km import-csv` / `km import-markdown` | 取り込み |
 | `km-sync` | Notionとの同期 |
 | `km-inbox` | 提案のレビュー |
 | `km-ops` | バックアップ・復元・復旧確認・性能測定 |

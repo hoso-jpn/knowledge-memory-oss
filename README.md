@@ -49,7 +49,7 @@ python -m venv .venv
 | | 内容 |
 | --- | --- |
 | 入力（原本） | vaultフォルダのMarkdown（YAMLヘッダー付き）。書き方は [使い方ガイド](docs/usage.md#1-メモを書く)、全項目は [docs/schema.md](docs/schema.md) |
-| 取り込み | Notion（読み取りのみ）・CSVからは「候補」として取り込む。テキストメモはInboxで提案を作り、人が確認してから保存する |
+| 取り込み | Notion（読み取りのみ）・CSV・frontmatterのないMarkdownフォルダからは「候補」として取り込む。テキストメモはInboxで提案を作り、人が確認してから保存する |
 | 索引 | `km index` で作るSQLite。vaultの外に置き、消しても作り直せる |
 | 出力 | CLI（`km search` / `km get` / `km context`）と、読み取り専用のMCPサーバー `km-mcp` |
 | 記録の状態 | `candidate`（候補）・`active`（採用済み）・`superseded`（置き換え済み）・`retracted`（撤回）の4種類。通常の検索に出るのは `active` だけ |

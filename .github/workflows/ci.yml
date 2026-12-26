@@ -26,5 +26,9 @@ jobs:
       - run: km import-csv --csv examples/notion-csv/blog-sample.csv --vault .state/demo-vault --scope demo
       - run: km index --vault .state/demo-vault --db .state/demo-import.sqlite3
       - run: km evaluate --db .state/demo-import.sqlite3 --questions evaluation/blog-sample-questions.yaml --scope demo --include-candidates
+      - run: km import-markdown --source examples/plain-markdown --vault .state/markdown-vault --scope demo
+      - run: km import-markdown --source examples/plain-markdown --vault .state/markdown-vault --scope demo
+      - run: km index --vault .state/markdown-vault --db .state/markdown.sqlite3
+      - run: km search --db .state/markdown.sqlite3 --scope demo --include-candidates 草丈
       - run: km index --vault examples/context-vault --db .state/context.sqlite3
       - run: km context --db .state/context.sqlite3 --scope demo --goal "収量予測の見直しを再開する" --project proj-harvest --budget 8000 --out .state/context.md
