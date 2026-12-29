@@ -78,6 +78,7 @@ The SQLite index can be rebuilt from the vault at any time.
 
 - YAML frontmatter validation (`km validate`)
 - SQLite FTS5 trigram search, plus literal search for terms shorter than 3 characters; space-separated terms must all match and a double-quoted query is one phrase (`km search`)
+- optional, model-free query expansion: `--split-query` also searches terms split from a natural-language question by fixed rules, `--alternative-query` (up to 3) appends explicit spellings; `km compare-queries` compares either against a frozen question set without changing it (MCP: `split_query` / `alternative_queries`)
 - state- and scope-aware search, stale-index detection
 - source-grounded record retrieval (`km get`)
 - explicit lifecycle changes run by a person (`km promote` / `km retract` / `km supersede`; only the `status`, `updated` and `supersedes` lines change, `--dry-run` shows the diff)
@@ -87,12 +88,12 @@ The SQLite index can be rebuilt from the vault at any time.
 - explicit synchronization and availability state (`km-sync`)
 - candidate review workflow (`km-inbox`; non-LLM extraction by default, optionally a local model on loopback)
 - backup / restore / recovery check / measurement (`km-ops`)
-- question-set evaluation (`km evaluate`)
+- question-set evaluation (`km evaluate` / `km compare-queries`)
 
 Operator tools, for when you need them:
 
 - pre-deployment checks of profile boundaries (`km-profile`)
-- serialization of sync, index and MCP, with status and post-restore reconciliation (`python -m knowledge_memory.runtime`)
+- serialization of sync, index and MCP, with status and post-restore reconciliation, and index rebuilds for a hand-edited vault under the same lock (`python -m knowledge_memory.runtime`, `index-manual`)
 - retention planning and explicit deletion of sync evidence (`km-retention`)
 
 Experimental:
@@ -269,6 +270,7 @@ Advanced / experimental
 - [Profile boundaries](docs/profile-boundaries.md) — keeping personal, work and public sources apart
 - [Managed runtime](docs/managed-runtime.md) and [evidence retention](docs/sync-evidence-retention.md)
 - [Hybrid search](docs/hybrid-search.md) — opt-in search comparison and evaluation
+- [Natural-language and alternative-spelling search](docs/query-variants.md) — `--split-query`, `--alternative-query`, `km compare-queries` (Japanese)
 
 Maintainers
 

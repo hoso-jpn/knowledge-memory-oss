@@ -61,7 +61,7 @@ python -m venv .venv
 | コマンド | 用途 |
 | --- | --- |
 | `km validate` / `km index` | vaultの書式チェック / 検索索引を作る（メモを編集したら作り直す） |
-| `km search` / `km get` | 検索 / 1件取得 |
+| `km search` / `km get` | 検索 / 1件取得（自然文の質問は `--split-query`、別表記は `--alternative-query`。[詳細](docs/query-variants.md)） |
 | `km context` | 目的に沿ったコンテキストを文字数上限つきで作る |
 | `km promote` / `km retract` / `km supersede` | 記録の状態を変える（採用・撤回・置き換え） |
 | `km-mcp` | MCPサーバー（[接続方法](docs/usage.md#aiエージェントにつなぐmcp)） |
@@ -97,7 +97,7 @@ python -m venv .venv
 | 設計を知る | [アーキテクチャ](docs/architecture.md) / [記録のスキーマ](docs/schema.md) / [MCP](docs/mcp.md) |
 | 取り込み・同期 | [取り込み設定](docs/knowledge-import.md) / [変換](docs/notion-conversion.md) / [同期](docs/sync.md) / [データソース同期](docs/data-source-sync.md) |
 | 運用 | [受け入れ確認](docs/knowledge-acceptance.md) / [バックアップ・復元](docs/operations.md) / [Inboxレビュー](docs/inbox-review.md) / [オフライン環境へのインストール](docs/offline-install.md) |
-| 上級・実験的 | [プロファイル分離](docs/profile-boundaries.md) / [管理ランタイム](docs/managed-runtime.md) / [同期記録の保持](docs/sync-evidence-retention.md) / [ハイブリッド検索](docs/hybrid-search.md) |
+| 上級・実験的 | [プロファイル分離](docs/profile-boundaries.md) / [管理ランタイム](docs/managed-runtime.md) / [同期記録の保持](docs/sync-evidence-retention.md) / [ハイブリッド検索](docs/hybrid-search.md) / [自然文・別表記での検索と比較](docs/query-variants.md) |
 | メンテナー向け | [リリース手順](docs/releasing.md) / [ロードマップ](docs/roadmap.md) |
 
 ---

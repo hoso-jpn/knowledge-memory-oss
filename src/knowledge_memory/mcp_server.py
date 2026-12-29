@@ -12,10 +12,15 @@ from .audit import ENV, AuditedTools, AuditLog, resolve_path as resolve_audit_pa
 from .bounded import ResponseLimit, chunk_response, response_text, search_response
 from .context import ContextBudgetError, build_context
 from .core import ID, MemoryError, get_note, index_meta, search_notes
+from .query_terms import search_notes_terms
+from .query_variants import search_notes_variants
 
 PROPERTIES = {
     'search_memory': {'query': {'type': 'string', 'minLength': 1, 'maxLength': 512},
-                      'limit': {'type': 'integer', 'minimum': 1, 'maximum': 50}},
+                      'limit': {'type': 'integer', 'minimum': 1, 'maximum': 50},
+                      'alternative_queries': {'type': 'array', 'maxItems': 3,
+                                              'items': {'type': 'string', 'minLength': 1, 'maxLength': 512}},
+                      'split_query': {'type': 'boolean'}},
     'get_memory': {'identifier': {'type': 'string', 'pattern': ID.pattern}},
     'build_context': {'goal': {'type': 'string', 'minLength': 1, 'maxLength': 512},
                       'query': {'type': 'string', 'minLength': 1, 'maxLength': 512},
@@ -32,10 +37,18 @@ PROPERTIES.update({
 })
 REQUIRED.update(search_memory_bounded='query', get_memory_chunk='identifier', build_context_bounded='goal')
 DESCRIPTIONS = {
-    'search_memory': 'Search literal words; space-separated words must all match, a double-quoted query is one phrase. Shorten or try aliases when no matches. Returns excerpts and metadata. ',
+    'search_memory': 'Search literal words; space-separated words must all match, a double-quoted query is one phrase. Shorten or try aliases when no matches. Returns excerpts and metadata. '
+                     'Optionally pass up to 3 alternative_queries you choose (synonyms, other-language or short forms); '
+                     'original-query hits keep their rank and alternatives only fill remaining slots. '
+                     'Or set split_query for a natural-language question: the server also searches '
+                     'terms split from it (no model) and ranks by literal coverage. ',
     'get_memory': 'Retrieve full raw Markdown by a returned ID and inspect exact evidence before quoting. ',
     'build_context': 'Build a source-linked context within a character budget. goal states the purpose; pass short literal search words in query, otherwise goal itself is searched literally. Inspect omissions and get missing evidence. ',
-    'search_memory_bounded': 'Search literal words within server response limits; space-separated words must all match, a double-quoted query is one phrase. Try shorter words or aliases after zero hits. Check omitted_results. ',
+    'search_memory_bounded': 'Search literal words within server response limits; space-separated words must all match, a double-quoted query is one phrase. Try shorter words or aliases after zero hits. Check omitted_results. '
+                             'Optionally pass up to 3 alternative_queries you choose (synonyms, other-language or short forms); '
+                             'original-query hits keep their rank and queries shows which query found each ID. '
+                             'Or set split_query for a natural-language question: the server also searches '
+                             'terms split from it (no model) and ranks by literal coverage. ',
     'get_memory_chunk': 'Retrieve lossless raw Markdown ranges by ID. Follow next_cursor until null; cite ID, sha256 and locator. A changed hash requires restarting. ',
     'build_context_bounded': 'Build source-linked context under server response limits. goal states the purpose; pass short literal search words in query, otherwise goal itself is searched literally. Inspect omissions; use get_memory_chunk for missing evidence. ',
 }
@@ -59,7 +72,7 @@ class MemoryTools:
         if Path(index_meta(self.database)['vault']).resolve() != self.vault:
             raise MemoryError('index does not belong to the configured vault')
 
-    def call(self, name: str, arguments: dict):
+    def validate(self, name: str, arguments: dict):
         # Check independently of SDK validation; no permissive kwargs are passed to core.
         if name not in LEGACY_NAMES or not isinstance(arguments, dict):
             raise MemoryError('unknown tool or invalid arguments')
@@ -70,11 +83,28 @@ class MemoryTools:
             if spec['type'] == 'integer':
                 if type(value) is not int or not spec['minimum'] <= value <= spec['maximum']:
                     raise MemoryError(f'invalid {key}')
+            elif spec['type'] == 'boolean':
+                if type(value) is not bool:
+                    raise MemoryError(f'invalid {key}')
+                continue
+            elif spec['type'] == 'array':
+                if (not isinstance(value, list) or len(value) > spec['maxItems']
+                        or any(not isinstance(v, str) or not v.strip() or len(v) > 512 for v in value)):
+                    raise MemoryError(f'invalid {key}')
             elif not isinstance(value, str) or not value.strip() or len(value) > 512:
                 raise MemoryError(f'invalid {key}')
             if 'pattern' in spec and not ID.fullmatch(value):
                 raise MemoryError(f'invalid {key}')
+        if arguments.get('split_query') and arguments.get('alternative_queries'):
+            raise MemoryError('use either split_query or alternative_queries, not both')
         self.check_index()  # Also rejects a DB replaced with one pointing elsewhere.
+
+    def call(self, name: str, arguments: dict):
+        if name == 'search_memory' and isinstance(arguments, dict) and (
+                arguments.get('alternative_queries') or arguments.get('split_query') is True):
+            # The legacy contract stays a list of notes; per-query IDs are bounded-only.
+            return self.search_variants(arguments)['combined']
+        self.validate(name, arguments)
         if name == 'search_memory':
             return search_notes(self.database, arguments['query'], self.scope,
                                 arguments.get('limit', 10), **self.states)
@@ -84,6 +114,15 @@ class MemoryTools:
                              project=arguments.get('project'), budget=arguments.get('budget', 8000),
                              depth=arguments.get('depth', 2), query=arguments.get('query'),
                              **self.states)
+
+    def search_variants(self, arguments):
+        self.validate('search_memory', arguments)
+        if arguments.get('split_query'):
+            return search_notes_terms(self.database, arguments['query'], self.scope,
+                                      arguments.get('limit', 10), **self.states)
+        return search_notes_variants(self.database, arguments['query'], self.scope,
+                                     arguments['alternative_queries'], arguments.get('limit', 10),
+                                     **self.states)
 
 
 class BoundedMemoryTools(MemoryTools):
@@ -105,6 +144,15 @@ class BoundedMemoryTools(MemoryTools):
             note = super().call('get_memory', {k: v for k, v in arguments.items() if k != 'cursor'})
             return chunk_response(note, cursor, self.response_limit)
         if name == 'search_memory_bounded':
+            if arguments.get('alternative_queries') or arguments.get('split_query') is True:
+                variants = self.search_variants(arguments)
+                returned = {row['id'] for row in variants['combined']}
+                # Full per-query ID lists can fill the header (up to 50 IDs per term), so the
+                # bounded contract reports a count and the IDs among the requested results.
+                queries = [{'query': q['query'], 'found_count': len(q['found']),
+                            'found_in_results': [i for i in q['found'] if i in returned]}
+                           for q in variants['queries']]
+                return search_response(variants['combined'], self.response_limit, queries=queries)
             return search_response(super().call('search_memory', arguments), self.response_limit)
         result = super().call('build_context', arguments)
         if self.response_limit.fits(result):

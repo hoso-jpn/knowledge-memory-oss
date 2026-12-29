@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from .core import MemoryError, search_notes
+from .core import MemoryError, UniqueLoader, search_notes
 
 ALLOWED = {"id", "question", "query", "expect_ids", "expect", "note",
            "min_hits", "evidence", "kind"}
@@ -18,7 +18,9 @@ ALLOWED = {"id", "question", "query", "expect_ids", "expect", "note",
 
 def load_questions(path: Path, allow_legacy_list: bool = False) -> list[dict]:
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data = yaml.load(path.read_text(encoding="utf-8"), Loader=UniqueLoader)
+    except UnicodeError as exc:
+        raise MemoryError(f"{path.name}: expected UTF-8") from exc
     except yaml.YAMLError as exc:
         raise MemoryError(f"{path.name}: invalid YAML") from exc
     if allow_legacy_list and isinstance(data, list):
@@ -35,14 +37,23 @@ def load_questions(path: Path, allow_legacy_list: bool = False) -> list[dict]:
     for item in questions:
         if not isinstance(item, dict) or item.keys() - ALLOWED or not item.get("id"):
             raise MemoryError(f"{path.name}: each question needs an id and only {sorted(ALLOWED)}")
+        if not isinstance(item["id"], str) or not item["id"].strip():
+            raise MemoryError(f"{path.name}: question id must be a non-empty string")
         if item["id"] in seen:
             raise MemoryError(f"{path.name}: duplicate question id {item['id']}")
         seen.add(item["id"])
-        if not item.get("query"):
-            raise MemoryError(f"{path.name}: {item['id']} has no query")
+        if not isinstance(item.get("query"), str) or not item["query"].strip():
+            raise MemoryError(f"{path.name}: {item['id']} query must be a non-empty string")
         expect = item.get("expect", "ids")
         if expect not in ("ids", "unknown"):
             raise MemoryError(f"{path.name}: {item['id']} expect must be ids or unknown")
+        expected = item.get("expect_ids")
+        if expected is not None:
+            if (not isinstance(expected, list)
+                    or not all(isinstance(value, str) and value.strip() for value in expected)):
+                raise MemoryError(f"{path.name}: {item['id']} expect_ids must be a list of non-empty strings")
+            if len(expected) != len(set(expected)):
+                raise MemoryError(f"{path.name}: {item['id']} expect_ids must be unique")
         if expect == "ids" and not item.get("expect_ids"):
             raise MemoryError(f"{path.name}: {item['id']} needs expect_ids")
         if expect == "unknown" and item.get("expect_ids"):

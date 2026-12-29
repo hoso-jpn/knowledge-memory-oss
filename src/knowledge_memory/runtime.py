@@ -171,13 +171,14 @@ def run(config, vault, database, state, *, resume=False, backoff_seconds=300,
         deadline = previous.get('next_retry_at')
         if deadline and now() < datetime.fromisoformat(deadline):
             raise MemoryError('retry backoff has not elapsed')
+        interrupted = previous.get('phase') in ('sync', 'index')
         status = dict(previous, phase='sync', last_attempt=now().isoformat(),
+                      previous_attempt_interrupted=interrupted,
                       vault_sha256=hashlib.sha256(str(vault).encode()).hexdigest(),
                       config_sha256=fingerprint(settings), next_retry_at=None,
                       retry_deferred=False, failure=None)
-        if previous.get('phase') in ('sync', 'index'):
+        if interrupted:
             status['consecutive_failures'] += 1
-            status['previous_attempt_interrupted'] = True
         started = time.monotonic()
         calls = 0
 
@@ -362,6 +363,81 @@ def release_retry(vault, state, instant):
         return status
 
 
+def _indexed_vault(database):
+    """Identify a managed index before allowing an existing database to be replaced."""
+    message = 'database is not a knowledge-memory index; refusing to replace it'
+    try:
+        con = sqlite3.connect(Path(database).resolve().as_uri() + '?mode=ro', uri=True)
+        try:
+            meta = dict(con.execute("SELECT key, value FROM meta"))
+            tables = {name: sql for name, sql in con.execute(
+                "SELECT name, sql FROM sqlite_master WHERE type = 'table' "
+                "AND name IN ('notes', 'search')")}
+        finally:
+            con.close()
+    except sqlite3.Error:
+        raise MemoryError(message) from None
+    if (not isinstance(meta.get('vault'), str) or not meta['vault'] or
+            not isinstance(meta.get('schema_version'), str) or
+            not meta['schema_version'].isdigit() or
+            not tables.get('notes') or not tables.get('search') or
+            'VIRTUAL TABLE' not in tables['search'].upper() or
+            'USING FTS5' not in tables['search'].upper()):
+        raise MemoryError(message)
+    return Path(meta['vault'])
+
+
+def _check_manual_index_target(vault, database):
+    if database.is_symlink():
+        raise MemoryError('database must not be a symlink')
+    resolved = database.resolve()
+    if resolved.suffix != '.sqlite3' or resolved.is_relative_to(vault):
+        raise MemoryError('database must be a .sqlite3 file outside the vault')
+    if database.exists() and _indexed_vault(database).resolve() != vault:
+        raise MemoryError('database indexes another vault; refusing to replace it')
+
+
+def _check_manual_vault(vault, scope):
+    for name in (GUARD, SELECTIONS, '.km-sync.lock'):
+        if os.path.lexists(vault / name):
+            raise MemoryError('vault has sync state; use sync-index instead of index-manual')
+    if {note.metadata['scope'] for note in load_vault(vault)} - {scope}:
+        raise MemoryError('vault mixes scopes; index was not replaced')
+
+
+def index_manual(vault, database, scope, create_lock=False):
+    """Rebuild a hand-edited vault's index under the lock shared with serialized readers.
+
+    A manual vault has no ledger, selection registry or runtime state, so sync-index and
+    reconcile do not apply and none of their state is invented here. Creating the lock
+    inode writes to the vault, so it happens only on request, once, and never replaces
+    an existing file. Human edits do not take the lock; readers refuse the stale index
+    until this command rebuilds it.
+    """
+    vault, database = Path(vault).resolve(strict=True), Path(database)
+    if not vault.is_dir():
+        raise MemoryError('vault must be a directory')
+    if not ID.fullmatch(scope):
+        raise MemoryError('invalid scope')
+
+    # Reject an unsafe target or mixed vault before --create-lock can write to it.
+    # Recheck under the actual reader/writer lock to avoid trusting only preflight.
+    _check_manual_index_target(vault, database)
+    _check_manual_vault(vault, scope)
+
+    lock = vault / '.km-runtime.lock'
+    if create_lock and not os.path.lexists(lock):
+        os.close(os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600))
+    if lock.is_symlink() or not lock.is_file():
+        raise MemoryError('create .km-runtime.lock in the vault first (index-manual --create-lock, once)')
+    with runtime_lock(vault):
+        _check_manual_index_target(vault, database)
+        _check_manual_vault(vault, scope)
+        indexed = build_index(vault, database)
+    return {'indexed': indexed, 'scope': scope, 'lock_inode': lock.stat().st_ino,
+            'note': 'manual vault: no ledger, registry or runtime status is read or written'}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
@@ -377,12 +453,17 @@ def main(argv=None):
     for name in ('config', 'vault', 'database', 'state'):
         p.add_argument('--' + name, type=Path, required=True)
     p.add_argument('--resume', action='store_true'); p.add_argument('--backoff-seconds', type=int, default=300)
+    p = sub.add_parser('index-manual')
+    p.add_argument('--vault', type=Path, required=True); p.add_argument('--database', type=Path, required=True)
+    p.add_argument('--scope', required=True); p.add_argument('--create-lock', action='store_true')
     args = parser.parse_args(argv)
     try:
         if args.command == 'manifest': result = manifest(args.config, args.commit)
         elif args.command == 'status': result = read_status(args.state) or {'phase': 'never_run'}
         elif args.command == 'reconcile': result = reconcile(args.config, args.vault, args.current_vault)
         elif args.command == 'release-retry': result = release_retry(args.vault, args.state, args.not_before)
+        elif args.command == 'index-manual':
+            result = index_manual(args.vault, args.database, args.scope, args.create_lock)
         else:
             result = run(args.config, args.vault, args.database, args.state,
                          resume=args.resume, backoff_seconds=args.backoff_seconds)

@@ -67,6 +67,36 @@ vault/ledger/lockの実体をwriterとreaderで共有する。索引内に記録
 自動では参加しない。管理運用へ移す前に全writerとreaderを棚卸しし、直接操作は停止時間帯に行う。
 コード更新も処理停止・manifest照合・再起動を一組とし、稼働中のファイル置換で適用済みにしない。
 
+## 手動管理vault（Notion同期なし）
+
+人が直接編集するvaultにはledger・selection registry・runtime-status・checkpointが無い。
+`sync-index`・`reconcile`・`release-retry`はこれらを前提とするため使わず、状態ファイルを作って補わない。
+索引の再構築には、serialized readerと同じlockを取る`index-manual`を使う。
+
+```bash
+# 初回だけ。vaultへ空の.km-runtime.lockを作る（既存ファイル・symlinkは置き換えない）
+python -m knowledge_memory.runtime index-manual --vault /outside/km/personal/vault \
+  --database /outside/km/personal-index/index.sqlite3 --scope personal --create-lock
+# 原本を編集・保存した後
+python -m knowledge_memory.runtime index-manual --vault /outside/km/personal/vault \
+  --database /outside/km/personal-index/index.sqlite3 --scope personal
+km-mcp --vault /outside/km/personal/vault --db /outside/km/personal-index/index.sqlite3 \
+  --scope personal --include-candidates --bounded --serialized
+```
+
+- lockが無ければ索引を作らずに拒否する。`--create-lock`はvaultへの書き込みなので、運用者が一度だけ明示する。作成前に索引の保存先・既存DBの所属・全ノートのscope・同期用制御ファイルを検査し、拒否条件ならlockを作らない。ただし検査通過後のディスク障害等によって作成済みlockが残ることはあるため、失敗時に自動削除しない。
+  readerをread-only mountで動かすなら、その前に作る。`km-mcp --serialized`も書き込み可能なvaultでは
+  lockを作成するため、作成の承認前に既存vaultへ`--serialized`で接続しない。
+- ledger・registry・`.km-sync.lock`があるvaultは同期用とみなして拒否する。
+- 既存DBが別vaultの索引、または索引でないファイルなら置き換えない。指定scope以外のノートが混じれば
+  旧索引を保持して拒否する。
+- 再構築中のreaderと、reader応答中の再構築は、待たずにbusyで失敗する。
+- **編集そのものはlockを取らない。** 保存後、再構築までの間はreaderが「vault changed after indexing」で
+  拒否する（古い内容を返さない）。編集中の再構築は保存途中の内容を索引化し得るので、保存後に実行する。
+  変更前に取得したcursorは、hash不一致で拒否される。
+- writerは1つのvault実体につき1か所に限る。別ホストの複製や同期先は別のlockになり、互いを排他しない。
+  旧同期経路を止めてから、新しいreaderを接続する。
+
 ## 状態と再試行
 
 ```bash
@@ -81,6 +111,7 @@ state/runtime-status.jsonへ原子的に保存する。最終試行、同期成�
 失敗後の既定backoffは300秒（`sync-index --backoff-seconds`で変更可）。これは推奨同期間隔ではない。
 定期実行を設定する場合は、測定した要求数・所要時間・変更率に基づき間隔を決め、短い間隔を無条件の既定値にしない。
 再起動してもstatusのbackoffを読む。phaseがsync/indexのままなら前回中断として記録する。
+`previous_attempt_interrupted` は今回の試行開始時に直前の状態が `sync` / `index` だったかを表す。中断後の復帰試行ではtrueとなるが、その次に直前が`ready` / `failed`ならfalseへ戻る。中断の累積履歴や現在の障害を意味しない。既存statusの過去のtrue値も次の試行で再判定する。
 最後の成功時刻と古いindex hashは履歴として残り、今回の成功を意味しない。
 
 既存syncがretry_laterを返すと、元Retry-Afterの期限をこの層で観測できないため自動再送を保留する。

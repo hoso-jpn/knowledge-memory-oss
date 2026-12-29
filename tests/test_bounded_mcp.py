@@ -120,6 +120,25 @@ class BoundedTests(unittest.TestCase):
         self.assertTrue(larger.response_limit.fits(context))
         self.checked('search_memory_bounded', {'query': 'nonexistent-synthetic-term'})
 
+    def test_alternative_queries_report_per_query_ids_within_limit(self):
+        plain = self.checked('search_memory_bounded', {'query': '線形'})
+        self.assertNotIn('queries', plain)
+        rescued = self.checked('search_memory_bounded', {'query': 'nonexistent-synthetic-term',
+                                                         'alternative_queries': ['線形']})
+        self.assertEqual([q['query'] for q in rescued['queries']], ['nonexistent-synthetic-term', '線形'])
+        self.assertEqual(rescued['queries'][0]['found_count'], 0)
+        self.assertEqual(rescued['queries'][0]['found_in_results'], [])
+        returned = [r['id'] for r in rescued['records']]
+        self.assertTrue(returned)
+        self.assertTrue(set(returned) <= set(rescued['queries'][1]['found_in_results']))
+        self.assertGreaterEqual(rescued['queries'][1]['found_count'], len(returned))
+        for bad in (['a'] * 4, [''], 'text', [None]):
+            with self.subTest(bad=bad), self.assertRaises(MemoryError):
+                self.tools.call('search_memory_bounded', {'query': '線形', 'alternative_queries': bad})
+        with self.assertRaisesRegex(MemoryError, 'header exceeds'):
+            self.tools.call('search_memory_bounded', {'query': '線形' * 200,
+                                                      'alternative_queries': ['収量' * 250] * 3})
+
     def test_huge_optional_metadata_is_omitted_but_citation_header_is_not_cut(self):
         note = get_note(self.db, 'decision-model', 'demo')
         note['metadata']['aliases'] = ['巨大' * 10000]

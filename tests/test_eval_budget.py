@@ -89,6 +89,18 @@ class CountingTests(Fixture):
         self.assertEqual(budget.spent["documents"], 2)
 
 
+    def test_alternative_queries_spend_one_search_each(self):
+        api, budget = self.tools(searches=3, characters=10 ** 7)
+        api.call("search_memory", {"query": "ゼル合金", "alternative_queries": ["焼成"]})
+        self.assertEqual(budget.spent["searches"], 2)
+        with self.assertRaises(BudgetExhausted) as caught:
+            api.call("search_memory", {"query": "合金", "alternative_queries": ["焼成"]})
+        self.assertIn("needs 2", str(caught.exception))
+        self.assertEqual(budget.spent["searches"], 2)
+        api.call("search_memory", {"query": "合金"})
+        self.assertEqual(budget.remaining("searches"), 0)
+
+
 class BoundaryTests(Fixture):
     def test_the_last_allowed_call_succeeds_and_the_next_is_refused(self):
         api, budget = self.tools(searches=2, characters=10 ** 7)

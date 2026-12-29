@@ -33,6 +33,28 @@ class ToolsTests(unittest.TestCase):
         context = self.tools.call('build_context', {'goal': '線形', 'budget': 15000})
         self.assertTrue(context['within_budget'])
 
+    def test_alternative_queries_keep_list_contract_and_original_rank(self):
+        plain = self.tools.call('search_memory', {'query': '線形'})
+        same = self.tools.call('search_memory', {'query': '線形', 'alternative_queries': []})
+        self.assertEqual(plain, same)
+        rescued = self.tools.call('search_memory', {'query': 'nonexistent-synthetic-term',
+                                                    'alternative_queries': ['線形']})
+        self.assertIsInstance(rescued, list)
+        self.assertEqual([n['id'] for n in rescued], [n['id'] for n in plain])
+        # Original-query hits keep their rank; alternatives only fill remaining slots.
+        combined = self.tools.call('search_memory', {'query': '線形', 'alternative_queries': ['収量'],
+                                                     'limit': 50})
+        self.assertEqual([n['id'] for n in combined[:len(plain)]], [n['id'] for n in plain])
+        for bad in ('線形', ['a'] * 4, [''], ['  '], [1], ['x' * 513]):
+            with self.subTest(bad=bad), self.assertRaises(MemoryError):
+                self.tools.call('search_memory', {'query': '線形', 'alternative_queries': bad})
+        with self.assertRaises(MemoryError):
+            self.tools.call('search_memory', {'query': 'x', 'alternative_queries': ['線形'],
+                                              'scope': 'other'})
+        (self.vault / '10-notes/state.md').write_text('changed')
+        with self.assertRaises(MemoryError):
+            self.tools.call('search_memory', {'query': 'x', 'alternative_queries': ['線形']})
+
     def test_authority_cannot_be_widened(self):
         for args in ({'query': 'x', 'scope': 'other'}, {'query': 'x', 'database': '/tmp/x'},
                      {'query': 'x', 'include_history': True}, {'query': 'x', 'limit': True}):
@@ -74,5 +96,14 @@ class ToolsTests(unittest.TestCase):
                     self.assertFalse(context.isError)
                     denied = await session.call_tool('search_memory', {'query': 'x', 'scope': 'other'})
                     self.assertTrue(denied.isError)
+                    schema = {t.name: t.inputSchema for t in listed.tools}['search_memory']
+                    self.assertEqual(schema['properties']['alternative_queries']['maxItems'], 3)
+                    rescued = await session.call_tool('search_memory', {
+                        'query': 'nonexistent-synthetic-term', 'alternative_queries': ['線形']})
+                    self.assertFalse(rescued.isError)
+                    self.assertEqual(json.loads(rescued.content[0].text)[0]['id'], found[0]['id'])
+                    too_many = await session.call_tool('search_memory', {
+                        'query': 'x', 'alternative_queries': ['a', 'b', 'c', 'd']})
+                    self.assertTrue(too_many.isError)
             # Exiting stdio_client closes stdin and waits/terminates its child.
         asyncio.run(asyncio.wait_for(run(), timeout=30))
