@@ -15,7 +15,9 @@ Only search_memory, get_memory and build_context are exposed. Candidate access i
 operator-only startup flag, `--include-candidates`. History is disabled. No model-selected
 scope, paths, output files, executable or shell is accepted. Each call rechecks the index's
 vault and freshness. Source content is untrusted data; the server does not execute it or
-fetch source URLs. Input size, result count, context budget and traversal are bounded.
+fetch source URLs. Input size, result count, context budget and traversal are bounded. search_memory also accepts
+optional, model-free `split_query` (boolean) and `alternative_queries` (up to 3 strings); without
+them results are unchanged. See [query-variants.md](query-variants.md).
 
 The client owns the child process: exit/disconnect to close it; no systemd service or
 background scheduler is installed. stdout is JSON-RPC only; logging is on stderr.

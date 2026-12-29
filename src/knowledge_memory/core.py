@@ -331,16 +331,27 @@ def query_terms(query: str) -> list[str]:
     return list(dict.fromkeys(text.split()))
 
 
-def search_notes(database: Path, query: str, scope: str, limit: int = 10,
-                 include_candidates: bool = False, include_history: bool = False) -> list[dict]:
-    _scope(scope)
-    if not isinstance(query, str) or not query.strip() or len(query) > 512:
-        raise MemoryError("query must contain 1 to 512 characters")
+def check_search_limit(limit) -> None:
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
         raise MemoryError("limit must be between 1 and 50")
+
+
+def search_terms(query) -> list[str]:
+    """Validate a raw query and return the AND terms that search_notes searches for."""
+    if not isinstance(query, str) or not query.strip() or len(query) > 512:
+        raise MemoryError("query must contain 1 to 512 characters")
     terms = query_terms(query)
     if not terms:
         raise MemoryError("query is empty after normalization")
+    return terms
+
+
+def search_on_connection(con: sqlite3.Connection, terms: list[str], scope: str, limit: int,
+                         include_candidates: bool = False, include_history: bool = False) -> list[dict]:
+    """Records containing every normalized term, on an already validated connection.
+
+    Callers that run several searches can share one connection and read transaction.
+    """
     states = _states(include_candidates, include_history)
     placeholders = ",".join("?" for _ in states)
     where = f"n.scope = ? AND n.status IN ({placeholders}) AND source_allowed(n.id)"
@@ -363,12 +374,20 @@ def search_notes(database: Path, query: str, scope: str, limit: int = 10,
                   FROM notes n WHERE 1{literal} AND {where}
                   ORDER BY n.id LIMIT ?"""
         params = [short_terms[0], *short_terms, *params, limit]
+    rows = con.execute(sql, params).fetchall()
+    return [{"id": r["id"], "title": r["title"], "path": r["path"],
+             "sha256": r["sha256"], "metadata": json.loads(r["metadata"]),
+             "excerpt": r["excerpt"], "excerpt_normalized": True} for r in rows]
+
+
+def search_notes(database: Path, query: str, scope: str, limit: int = 10,
+                 include_candidates: bool = False, include_history: bool = False) -> list[dict]:
+    _scope(scope)
+    check_search_limit(limit)
+    terms = search_terms(query)
     con = _connect(database)
     try:
-        rows = con.execute(sql, params).fetchall()
-        return [{"id": r["id"], "title": r["title"], "path": r["path"],
-                 "sha256": r["sha256"], "metadata": json.loads(r["metadata"]),
-                 "excerpt": r["excerpt"], "excerpt_normalized": True} for r in rows]
+        return search_on_connection(con, terms, scope, limit, include_candidates, include_history)
     finally:
         con.close()
 

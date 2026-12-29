@@ -49,10 +49,14 @@ def reference(note):
     return {'id': note['id'], 'sha256': note['sha256'], 'metadata': selected}
 
 
-def search_response(notes, limit):
+def search_response(notes, limit, queries=None):
     result = {'records': [], 'omitted_results': len(notes), 'truncated': bool(notes),
               'reason': 'response_limit' if notes else None,
               'selection': 'top matches within requested result count; not a complete inventory'}
+    if queries is not None:
+        # Per-query IDs show which explicit variant found each record; kept in the header
+        # so the limit check counts it before any record is added.
+        result['queries'] = queries
     limit.check(result)
     for note in notes:
         item = dict(reference(note), excerpt=note['excerpt'], excerpt_normalized=True)

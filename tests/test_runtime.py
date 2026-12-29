@@ -114,6 +114,46 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(ready['previous_attempt_interrupted'])
         self.assertEqual(ready['phase'], 'ready')
 
+    def test_interruption_flag_tracks_only_the_immediately_previous_attempt(self):
+        self.invoke()
+        previous = read_status(self.state)
+        previous['phase'] = 'sync'
+        (self.state / STATUS).write_text(json.dumps(previous))
+        recovered = self.invoke()
+        self.assertTrue(recovered['previous_attempt_interrupted'])
+        self.assertEqual(recovered['phase'], 'ready')
+        self.assertEqual(recovered['consecutive_failures'], 0)
+        normal = self.invoke()
+        self.assertFalse(normal['previous_attempt_interrupted'])
+        self.assertEqual(normal['consecutive_failures'], 0)
+
+    def test_legacy_interruption_flag_is_not_inherited(self):
+        self.invoke()
+        previous = read_status(self.state)
+        previous['previous_attempt_interrupted'] = True
+        (self.state / STATUS).write_text(json.dumps(previous))
+        result = self.invoke()
+        self.assertFalse(result['previous_attempt_interrupted'])
+        self.assertEqual(result['phase'], 'ready')
+
+    def test_interrupted_retry_failure_then_success_does_not_keep_flag(self):
+        self.invoke()
+        previous = read_status(self.state)
+        previous['phase'] = 'index'
+        (self.state / STATUS).write_text(json.dumps(previous))
+        self.api.fail['/data_sources/' + DS_ID] = FetchError('inaccessible')
+        failed = self.invoke()
+        self.assertTrue(failed['previous_attempt_interrupted'])
+        self.assertEqual(failed['phase'], 'failed')
+        self.assertEqual(failed['consecutive_failures'], 2)
+        self.api.fail.clear()
+        retry_time = datetime.fromisoformat(failed['next_retry_at']) + timedelta(seconds=1)
+        with patch('knowledge_memory.runtime.now', return_value=retry_time):
+            ready = self.invoke()
+        self.assertFalse(ready['previous_attempt_interrupted'])
+        self.assertEqual(ready['consecutive_failures'], 0)
+        self.assertEqual(ready['phase'], 'ready')
+
     def test_missing_member_failure_blocks_ready_and_immediate_retry(self):
         good = self.invoke(); original = self.db.read_bytes()
         missing = self.api.members[DS_ID].pop()

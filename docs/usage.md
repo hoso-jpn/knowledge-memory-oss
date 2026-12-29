@@ -70,6 +70,8 @@ km search   --db state/personal.sqlite3 --scope personal 清書
 - `"育種 観測"` のようにダブルクォートで囲むと、その並びのまま探します（フレーズ検索）
 - 見つからないときは、語を短くするか、`aliases` に登録した別名で探してください
 - 0件でも「情報が存在しない」とは限りません
+- 自然な文の質問は `--split-query`（質問から語を取り出して追加検索）、別の表記は `--alternative-query`（最大3つ）で補えます。
+  どちらもモデルは使いません。詳しくは [自然文・別表記での検索と比較](query-variants.md)
 
 ### 4. 記録の状態を変える
 
@@ -118,6 +120,8 @@ MCPクライアントへの登録方法はクライアントごとに異なり�
 | 上限付き（`--bounded`） | `search_memory_bounded` / `get_memory_chunk` / `build_context_bounded` | 1回の応答の大きさに上限をかける。長い記録は分割して返す |
 
 `build_context` の `goal` は「何のためのコンテキストか」の説明です。記録を選ぶための検索語は `query` に短いキーワードで渡します（省略すると `goal` の文をそのまま検索するため、自然な文では0件になりがちです）。CLIの `km context` では `--goal` と `--query` です。
+
+`search_memory` / `search_memory_bounded` は任意引数 `split_query`（自然文の質問から語を取り出して追加検索）と `alternative_queries`（AIが選んだ別表記、最大3件）も受け取ります。省略すると結果は従来と同じです。詳しくは [自然文・別表記での検索と比較](query-variants.md)。
 
 ```bash
 km-mcp --vault my-vault --db state/personal.sqlite3 --scope personal \
@@ -219,7 +223,7 @@ km-inbox approve --vault my-vault --db state/review.sqlite3 --id <提案ID> \
 | `km validate` | vaultの書式チェック |
 | `km index` | 検索索引を作る |
 | `km promote` / `km retract` / `km supersede` | 記録の状態を変える（採用・撤回・置き換え） |
-| `km search` / `km get` | 検索 / 1件取得 |
+| `km search` / `km get` | 検索 / 1件取得（`--split-query` / `--alternative-query`。[詳細](query-variants.md)） |
 | `km context` | 目的に沿ったコンテキストを文字数上限つきで作る（`--query` で記録を選ぶ検索語を指定） |
 | `km-mcp` | MCPサーバー |
 | `km fetch-notion` / `km import-notion` / `km import-csv` / `km import-markdown` | 取り込み |
@@ -227,13 +231,14 @@ km-inbox approve --vault my-vault --db state/review.sqlite3 --id <提案ID> \
 | `km-inbox` | 提案のレビュー |
 | `km-ops` | バックアップ・復元・復旧確認・性能測定 |
 | `km evaluate` | 質問セットで検索を評価 |
+| `km compare-queries` | 質問セットを変えずに、元の検索と語分割・別表記の検索を比べる（[詳細](query-variants.md)） |
 
 **運用者向け（必要なときだけ）**
 
 | コマンド | 用途 |
 | --- | --- |
 | `km-profile` | 個人用・仕事用などの分離設定を配備前に検査 |
-| `python -m knowledge_memory.runtime` | 同期・索引作成・MCPの排他制御と状態確認 |
+| `python -m knowledge_memory.runtime` | 同期・索引作成・MCPの排他制御と状態確認（手で編集するvaultの索引は `index-manual`。[詳細](managed-runtime.md#手動管理vaultnotion同期なし)） |
 | `km-retention` | 同期記録の保持期間の計画と削除 |
 
 **実験的**

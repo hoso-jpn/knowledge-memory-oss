@@ -36,6 +36,7 @@ import tempfile
 
 from .core import MemoryError, snapshot
 from .mcp_server import MemoryTools, serve
+from .query_terms import extract_query_terms
 
 SEARCH_TOOLS = frozenset({'search_memory'})
 DOCUMENT_TOOLS = frozenset({'get_memory', 'build_context'})
@@ -125,12 +126,12 @@ class Budget:
             'Answer from what you already have, or say the budget ran out before you '
             'could ground an answer.')
 
-    def spend_call(self, tool: str):
+    def spend_call(self, tool: str, units: int = 1):
         """Charge the call itself. Called before the tool runs."""
         kind = 'searches' if tool in SEARCH_TOOLS else 'documents'
-        if self.remaining(kind) < 1:
-            self._refuse(tool, kind, 1)
-        self.spent[kind] += 1
+        if self.remaining(kind) < units:
+            self._refuse(tool, kind, units)
+        self.spent[kind] += units
 
     def spend_text(self, tool: str, text: str):
         """Charge the payload. A payload that does not fit is refused, never trimmed."""
@@ -142,6 +143,17 @@ class Budget:
     def report(self) -> dict:
         return {'limits': dict(self.limits), 'spent': dict(self.spent),
                 'refusals': list(self.refusals)}
+
+
+def search_units(name: str, arguments) -> int:
+    """One search per query actually requested: variants and split terms must not multiply a budget."""
+    if name not in SEARCH_TOOLS or not isinstance(arguments, dict):
+        return 1
+    if arguments.get('split_query') is True and isinstance(arguments.get('query'), str):
+        return 1 + len(extract_query_terms(arguments['query']))
+    alternatives = arguments.get('alternative_queries')
+    # Charge what was requested, before dedup or validation; an invalid list is refused anyway.
+    return 1 + (len(alternatives) if isinstance(alternatives, list) else 0)
 
 
 class BudgetedTools:
@@ -189,7 +201,7 @@ class BudgetedTools:
         if name not in self.allowed:
             raise MemoryError(f'{name} is not available in this evaluation condition')
         try:
-            self.budget.spend_call(name)
+            self.budget.spend_call(name, search_units(name, arguments))
             result = self.tools.call(name, arguments)
             text = json.dumps(result, ensure_ascii=False)
             self.budget.spend_text(name, text)  # raises before the caller sees the content

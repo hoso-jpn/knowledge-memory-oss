@@ -16,6 +16,8 @@ from .markdown_import import import_markdown
 from .notion_api import API_BASE, NOTION_VERSION, fetch_snapshot
 from .notion_config import load_config
 from .notion_import import describe, import_snapshot, load_snapshot
+from .query_terms import search_notes_terms
+from .query_variants import compare_queries, search_notes_variants
 
 
 def json_for_stream(value, stream):
@@ -102,12 +104,18 @@ def main(argv=None):
         if name == "supersede":
             command.add_argument("--by", required=True, help="the active record that replaces --id")
         command.add_argument("--dry-run", action="store_true", help="show the diff, write nothing")
-    command = sub.add_parser("evaluate")
-    command.add_argument("--db", type=Path, required=True)
-    command.add_argument("--questions", type=Path, required=True)
-    command.add_argument("--scope", required=True)
-    command.add_argument("--include-candidates", action="store_true")
-    command.add_argument("--limit", type=int, default=10)
+    for name in ("evaluate", "compare-queries"):
+        command = sub.add_parser(name)
+        command.add_argument("--db", type=Path, required=True)
+        command.add_argument("--questions", type=Path, required=True)
+        command.add_argument("--scope", required=True)
+        command.add_argument("--include-candidates", action="store_true")
+        command.add_argument("--limit", type=int, default=10)
+        if name == "compare-queries":
+            method = command.add_mutually_exclusive_group(required=True)
+            method.add_argument("--variants", type=Path)
+            method.add_argument("--split-query", action="store_true",
+                                help="compare the frozen query against split-term search")
     for name in ("search", "get"):
         command = sub.add_parser(name)
         command.add_argument("--db", type=Path, required=True)
@@ -117,6 +125,10 @@ def main(argv=None):
         command.add_argument("query" if name == "search" else "id")
         if name == "search":
             command.add_argument("--limit", type=int, default=10)
+            command.add_argument("--alternative-query", action="append", default=[],
+                                 help="append an explicit literal spelling (at most 3; no model)")
+            command.add_argument("--split-query", action="store_true",
+                                 help="also search terms split from a natural-language query (no model)")
     args = parser.parse_args(argv)
     try:
         if args.command == "validate":
@@ -164,11 +176,25 @@ def main(argv=None):
         elif args.command == "evaluate":
             result = run_evaluation(args.db, args.questions, args.scope,
                                     args.include_candidates, args.limit)
+        elif args.command == "compare-queries":
+            result = compare_queries(args.db, args.questions, args.variants, args.scope,
+                                     args.include_candidates, args.limit,
+                                     split_query=args.split_query)
         else:
             options = {"include_candidates": args.include_candidates,
                        "include_history": args.include_history}
             if args.command == "search":
-                result = search_notes(args.db, args.query, args.scope, args.limit, **options)
+                if args.split_query and args.alternative_query:
+                    raise MemoryError("use either --split-query or --alternative-query, not both")
+                if args.split_query:
+                    result = search_notes_terms(args.db, args.query, args.scope, args.limit,
+                                                **options)["combined"]
+                elif args.alternative_query:
+                    result = search_notes_variants(args.db, args.query, args.scope,
+                                                   args.alternative_query, args.limit,
+                                                   **options)["combined"]
+                else:
+                    result = search_notes(args.db, args.query, args.scope, args.limit, **options)
             else:
                 result = get_note(args.db, args.id, args.scope, **options)
         print(json_for_stream(result, sys.stdout))
