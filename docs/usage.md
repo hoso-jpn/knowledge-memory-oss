@@ -72,6 +72,7 @@ km search   --db state/personal.sqlite3 --scope personal 清書
 - 0件でも「情報が存在しない」とは限りません
 - 自然な文の質問は `--split-query`（質問から語を取り出して追加検索）、別の表記は `--alternative-query`（最大3つ）で補えます。
   どちらもモデルは使いません。詳しくは [自然文・別表記での検索と比較](query-variants.md)
+- 並び順や抜粋などの細かい規則は [検索と原文取得の仕様](search.md)
 
 ### 4. 記録の状態を変える
 
@@ -159,7 +160,7 @@ Notion
 - CSVからは `km import-csv` で取り込めます
 - 設定ファイルにもとづく同期（新規・更新・取得不能の反映）は `km-sync` を使います
 
-詳しくは [取り込み設定](knowledge-import.md) / [変換仕様](notion-conversion.md) / [同期](sync.md)
+詳しくは [Notionからの取り込み](notion-import.md) / [CSVの取り込み](csv-import.md) / [取り込み設定](knowledge-import.md) / [変換仕様](notion-conversion.md) / [同期](sync.md)
 
 ## frontmatterのないMarkdownフォルダを取り込む
 

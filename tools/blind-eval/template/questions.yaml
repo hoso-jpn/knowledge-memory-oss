@@ -1,0 +1,28 @@
+# 架空データ（examples/vault、scope demo）で手順を試すための見本。実データの質問はリポジトリ外に置く。
+# 書き方:
+#   question  ふだん聞く自然文（記録用。検索には query を使う）
+#   query     実際に検索欄・AIに渡す文。自然文のままでよい
+#   expect_ids  正解の記録ID（km searchを使わず、vaultやNotionを見て決める）
+#   min_hits  横断質問なら2以上
+#   expect: unknown  vaultに無いはずの質問（何も返らないのが正しい）
+questions:
+- id: t-short
+  question: 育種データの記録方針は？
+  query: 育種データ
+  expect_ids: [note-search-example]
+- id: t-natural
+  question: 育種データの観測方法をどう記録すると決めたか
+  query: 育種データの観測方法をどう記録すると決めたか
+  expect_ids: [note-search-example]
+- id: t-map
+  question: 研究の地図はどこにある？
+  query: 研究の地図はどこにある？
+  expect_ids: [moc-research-example]
+- id: t-english
+  question: phenotyping について書いた記録
+  query: phenotyping notes
+  expect_ids: [note-search-example]
+- id: t-unknown
+  question: 量子暗号の鍵配送について
+  query: 量子暗号の鍵配送について知りたい
+  expect: unknown

@@ -256,8 +256,15 @@ Core design
 - [Record schema](docs/schema.md) — frontmatter, states, sources and times
 - [MCP](docs/mcp.md) — tool contract, bounded mode, checking agent usage
 
+Search and context
+
+- [Search rules](docs/search.md) and [context generation](docs/context.md) (Japanese)
+- [Natural-language and alternative-spelling search](docs/query-variants.md) — `--split-query`, `--alternative-query`, `km compare-queries` (Japanese)
+- [Blind evaluation kit](tools/blind-eval/README.md) — compare search methods on questions written before searching (Japanese)
+
 Ingestion and operations
 
+- [Importing from Notion](docs/notion-import.md) and [from CSV](docs/csv-import.md) (Japanese)
 - [Notion import settings](docs/knowledge-import.md) and [conversion](docs/notion-conversion.md)
 - [Synchronization](docs/sync.md) and [data source sync](docs/data-source-sync.md)
 - [Acceptance](docs/knowledge-acceptance.md) — what to check after setting it up
@@ -270,7 +277,6 @@ Advanced / experimental
 - [Profile boundaries](docs/profile-boundaries.md) — keeping personal, work and public sources apart
 - [Managed runtime](docs/managed-runtime.md) and [evidence retention](docs/sync-evidence-retention.md)
 - [Hybrid search](docs/hybrid-search.md) — opt-in search comparison and evaluation
-- [Natural-language and alternative-spelling search](docs/query-variants.md) — `--split-query`, `--alternative-query`, `km compare-queries` (Japanese)
 
 Maintainers
 
