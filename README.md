@@ -95,9 +95,10 @@ python -m venv .venv
 | まず試す | [5分デモ](docs/demo.md) |
 | 使い方 | [使い方ガイド](docs/usage.md)（自分のメモ・MCP・取り込み・Inbox・全コマンド） / [考え方と用語](docs/concepts.md) |
 | 設計を知る | [アーキテクチャ](docs/architecture.md) / [記録のスキーマ](docs/schema.md) / [MCP](docs/mcp.md) |
-| 取り込み・同期 | [取り込み設定](docs/knowledge-import.md) / [変換](docs/notion-conversion.md) / [同期](docs/sync.md) / [データソース同期](docs/data-source-sync.md) |
+| 検索・コンテキスト | [検索の規則](docs/search.md) / [コンテキスト生成](docs/context.md) / [自然文・別表記での検索と比較](docs/query-variants.md) / [未使用の質問での評価](tools/blind-eval/README.md) |
+| 取り込み・同期 | [Notionから](docs/notion-import.md) / [CSVから](docs/csv-import.md) / [取り込み設定](docs/knowledge-import.md) / [変換](docs/notion-conversion.md) / [同期](docs/sync.md) / [データソース同期](docs/data-source-sync.md) |
 | 運用 | [受け入れ確認](docs/knowledge-acceptance.md) / [バックアップ・復元](docs/operations.md) / [Inboxレビュー](docs/inbox-review.md) / [オフライン環境へのインストール](docs/offline-install.md) |
-| 上級・実験的 | [プロファイル分離](docs/profile-boundaries.md) / [管理ランタイム](docs/managed-runtime.md) / [同期記録の保持](docs/sync-evidence-retention.md) / [ハイブリッド検索](docs/hybrid-search.md) / [自然文・別表記での検索と比較](docs/query-variants.md) |
+| 上級・実験的 | [プロファイル分離](docs/profile-boundaries.md) / [管理ランタイム](docs/managed-runtime.md) / [同期記録の保持](docs/sync-evidence-retention.md) / [ハイブリッド検索](docs/hybrid-search.md) |
 | メンテナー向け | [リリース手順](docs/releasing.md) / [ロードマップ](docs/roadmap.md) |
 
 ---

@@ -1,0 +1,14 @@
+# `blind_eval.py prompt` の出力をAIに渡して得た別表記の見本（正解IDは渡していない）。
+query_variants:
+  t-natural:
+    - 観測条件
+    - 育種 記録
+  t-map:
+    - 研究マップ
+    - 地図
+  t-english:
+    - 表現型計測
+    - phenotyping
+  t-unknown:
+    - 量子鍵配送
+    - QKD
