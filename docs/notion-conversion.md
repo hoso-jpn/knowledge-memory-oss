@@ -42,7 +42,8 @@ Contentプロパティを採用した場合は、使わなかったページ本�
 既存の取得日時/raw hashを維持する。最新の取得証拠はsnapshot/sync側で確認する。
 URLのpath/ファイルIDが変われば差し替えとして検出する。ただし同じ識別情報のバイナリだけが
 変化してAPIの編集時点も不変な場合、ダウンロードしないため検出できない。
-queryはAWSのX-Amz署名キーおよびSignature/Expires/AWSAccessKeyIdだけを除く。
+queryはAWSのX-Amz署名キー、Signature/Expires/AWSAccessKeyId、Notionが取得ごとに付ける
+x-notion-signing-idだけを除く。
 未知の署名方式は推測で消さず、差分扱いになる場合がある。
 
 notion/2のノートは初回にrevisedとなる。既存の同じ取り込み設定で `import-notion --dry-run` を確認し、

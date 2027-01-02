@@ -68,6 +68,23 @@ class NotionStructureTests(unittest.TestCase):
         block = table(); block['table']['table_width'] = 3
         with self.assertRaises(MemoryError): blocks_to_markdown([block])
 
+    def test_notion_signing_id_alone_is_not_a_change_but_other_query_and_path_are(self):
+        def read(block_type, url, expiry):
+            record = knowledge_record(); block = attachment()
+            block['type'] = block_type
+            block[block_type] = block.pop('file')
+            block[block_type]['file'] = {'url': url, 'expiry_time': expiry}
+            record['blocks'].append(block)
+            return render_digest(render(record))
+        base = 'https://files.example.org/object-1/a?version=1&X-Amz-Signature={0}&x-notion-signing-id={0}'
+        for block_type in ('file', 'pdf'):
+            with self.subTest(block_type=block_type):
+                first = read(block_type, base.format('one'), '2026-01-01T00:00:00Z')
+                self.assertEqual(first, read(block_type, base.format('two'), '2026-01-02T00:00:00Z'))
+                for changed in (base.replace('version=1', 'version=2'), base.replace('object-1', 'object-2'),
+                                base + '&unknown-signing-id=3'):
+                    self.assertNotEqual(first, read(block_type, changed.format('two'), '2026-01-02T00:00:00Z'))
+
     def test_attachment_keeps_stable_reference_without_duplicate_body(self):
         record = knowledge_record(); record['blocks'].append(attachment())
         note = parse_note('test', render(record).encode())

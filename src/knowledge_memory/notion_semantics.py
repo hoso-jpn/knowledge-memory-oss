@@ -6,7 +6,9 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 # Do not strip arbitrary query parameters from ordinary links or from file object URLs.
 SIGNING_KEYS = {'x-amz-algorithm', 'x-amz-credential', 'x-amz-date', 'x-amz-expires',
                 'x-amz-signedheaders', 'x-amz-signature', 'x-amz-security-token',
-                'x-amz-content-sha256', 'awsaccesskeyid', 'signature', 'expires'}
+                'x-amz-content-sha256', 'awsaccesskeyid', 'signature', 'expires',
+                # Notion adds this to its own hosted file links, with a new value on every read.
+                'x-notion-signing-id'}
 
 
 def stable_record(value):
